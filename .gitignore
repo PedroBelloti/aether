@@ -43,3 +43,7 @@ pnpm-debug.log*
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Metadados locais de CLIs (Antigravity, Gemini local settings)
+.antigravitycli/
+.gemini/
