@@ -33,3 +33,9 @@ class InvalidPayloadError(AetherError):
     """Payload recebido do frontend não passou na validação."""
 
     code = "aether.payload.invalid"
+
+
+class PersistenceError(AetherError):
+    """Falha em operação de persistência (SQLite, IO de arquivos)."""
+
+    code = "aether.persistence.error"

@@ -1,7 +1,7 @@
 """Handlers de eventos Socket.IO.
 
-Slice 0: resposta hardcoded `"Aether ouvindo."`. Sem Orchestrator nem LLM.
-Slice 1+ vai injetar um `IOrchestrator` aqui e delegar `handle_user_message`.
+Slice 1: delega `user:message` pro Orchestrator. Orchestrator coordena
+identity + cognition (Gemini) + memory.
 """
 
 from __future__ import annotations
@@ -11,8 +11,9 @@ from typing import Any
 import socketio
 from pydantic import ValidationError
 
+from aether.orchestrator.base import IOrchestrator
+from aether.shared.errors import AetherError
 from aether.shared.types import (
-    AetherResponse,
     AetherStatus,
     SystemError,
     UserMessage,
@@ -21,11 +22,12 @@ from aether.telemetry import get_logger
 
 logger = get_logger(__name__)
 
-_HARDCODED_RESPONSE = "Aether ouvindo."
+# Fallback quando o cliente não manda session_id (Slice 1: usa sid do Socket.IO).
+_DEFAULT_SESSION_PREFIX = "sio:"
 
 
-def register_handlers(sio: socketio.AsyncServer) -> None:
-    """Registra os handlers de eventos no servidor Socket.IO."""
+def register_handlers(sio: socketio.AsyncServer, orchestrator: IOrchestrator) -> None:
+    """Registra os handlers de eventos no servidor Socket.IO, delegando ao Orchestrator."""
 
     @sio.event
     async def connect(sid: str, environ: dict[str, Any]) -> None:
@@ -46,10 +48,26 @@ def register_handlers(sio: socketio.AsyncServer) -> None:
             return
 
         logger.debug("user_message_received", sid=sid, text_len=len(msg.text))
-
         await sio.emit("aether:status", AetherStatus(status="thinking").to_wire(), to=sid)
 
-        # Slice 0: resposta fixa. Slice 1 substitui por Orchestrator.handle_user_message.
-        response = AetherResponse(text=_HARDCODED_RESPONSE)
+        session_id = msg.session_id or f"{_DEFAULT_SESSION_PREFIX}{sid}"
+        try:
+            response = await orchestrator.handle_user_message(msg.text, session_id)
+        except AetherError as exc:
+            logger.error("orchestrator_error", sid=sid, code=exc.code, error=str(exc))
+            error = SystemError(code=exc.code, message=str(exc))
+            await sio.emit("system:error", error.to_wire(), to=sid)
+            await sio.emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
+            return
+        except Exception as exc:
+            # Falha inesperada — não vaza stacktrace pro frontend.
+            logger.exception("orchestrator_unexpected_error", sid=sid, error=str(exc))
+            error = SystemError(
+                code="aether.unknown", message="Erro inesperado no servidor."
+            )
+            await sio.emit("system:error", error.to_wire(), to=sid)
+            await sio.emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
+            return
+
         await sio.emit("aether:response", response.to_wire(), to=sid)
         await sio.emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)

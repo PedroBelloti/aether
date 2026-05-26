@@ -11,6 +11,31 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Register = Literal["technical", "casual"]
 StatusKind = Literal["thinking", "executing", "idle"]
+TurnRole = Literal["user", "model"]
+
+
+# --------------------------------------------------------------------------
+# Tipos internos (não vão no wire Socket.IO)
+# --------------------------------------------------------------------------
+
+
+class Turn(BaseModel):
+    """Turno único na história da conversa (entrada do usuário ou resposta da Aether)."""
+
+    role: TurnRole
+    content: str
+
+
+class TokenUsage(BaseModel):
+    """Contagem de tokens reportada pelo LLM em uma chamada."""
+
+    input_tokens: int
+    output_tokens: int
+
+
+# --------------------------------------------------------------------------
+# Payloads (wire) — base imutável
+# --------------------------------------------------------------------------
 
 
 class _FrozenModel(BaseModel):

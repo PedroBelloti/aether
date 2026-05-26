@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     google_api_key: str | None = Field(default=None, repr=False)
     gemini_model: str = "gemini-2.5-flash"
 
+    # Runtime dir (banco SQLite, logs). Default: $PROJECT_ROOT/data.
+    data_dir: Path = _PROJECT_ROOT / "data"
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

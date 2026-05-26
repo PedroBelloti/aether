@@ -1,9 +1,10 @@
-"""Smoke tests do Slice 0.
+"""Smoke tests do servidor (Slice 1).
 
-Garante que:
-- A app ASGI é construída sem erro.
+Usa um `FakeOrchestrator` pra não depender da Gemini API nos testes. Garante que:
+- A app ASGI é construída com um orchestrator injetado.
 - O endpoint /health responde.
-- Um cliente Socket.IO conecta e recebe "Aether ouvindo." pra `user:message`.
+- Um cliente Socket.IO conecta e recebe a resposta retornada pelo orchestrator.
+- Payloads inválidos disparam `system:error`.
 """
 
 from __future__ import annotations
@@ -17,10 +18,22 @@ import socketio
 import uvicorn
 
 from aether.server import build_asgi_app
+from aether.shared.types import AetherResponse
+
+
+class FakeOrchestrator:
+    """Orchestrator de teste — retorna texto determinístico, sem tocar Gemini ou SQLite."""
+
+    def __init__(self, response_text: str = "ok") -> None:
+        self._response_text = response_text
+
+    async def handle_user_message(self, text: str, session_id: str) -> AetherResponse:
+        # Eco simples — o teste assegura que o backend chegou até aqui.
+        return AetherResponse(text=f"{self._response_text}: {text}", register_="technical")
 
 
 def test_app_builds() -> None:
-    app = build_asgi_app()
+    app = build_asgi_app(FakeOrchestrator())
     assert app is not None
 
 
@@ -34,7 +47,6 @@ async def _run_server(app: Any, host: str, port: int) -> uvicorn.Server:
     task = asyncio.create_task(server.serve())
     _SERVER_TASKS.add(task)
     task.add_done_callback(_SERVER_TASKS.discard)
-    # Espera o uvicorn iniciar o listener.
     for _ in range(50):
         if server.started:
             return server
@@ -43,7 +55,7 @@ async def _run_server(app: Any, host: str, port: int) -> uvicorn.Server:
 
 
 async def test_health_endpoint() -> None:
-    app = build_asgi_app()
+    app = build_asgi_app(FakeOrchestrator())
     host, port = "127.0.0.1", 8771
     server = await _run_server(app, host, port)
     try:
@@ -58,7 +70,7 @@ async def test_health_endpoint() -> None:
 
 
 async def test_socketio_user_message_roundtrip() -> None:
-    app = build_asgi_app()
+    app = build_asgi_app(FakeOrchestrator(response_text="pong"))
     host, port = "127.0.0.1", 8772
     server = await _run_server(app, host, port)
 
@@ -79,7 +91,7 @@ async def test_socketio_user_message_roundtrip() -> None:
             await asyncio.sleep(0.05)
 
         assert received, "nenhuma resposta recebida"
-        assert received[0]["text"] == "Aether ouvindo."
+        assert received[0]["text"] == "pong: oi"
         assert received[0]["register"] == "technical"
     finally:
         if client.connected:
@@ -90,7 +102,7 @@ async def test_socketio_user_message_roundtrip() -> None:
 
 @pytest.mark.parametrize("bad_payload", [{}, {"text": ""}, {"foo": "bar"}])
 async def test_socketio_invalid_payload_returns_error(bad_payload: dict[str, Any]) -> None:
-    app = build_asgi_app()
+    app = build_asgi_app(FakeOrchestrator())
     host, port = "127.0.0.1", 8773
     server = await _run_server(app, host, port)
 
