@@ -1,0 +1,76 @@
+"""Modelos pydantic de payloads e tipos compartilhados.
+
+Espelhados em `frontend/src/shared/schemas.ts` (zod). Quando alterar um, alterar o outro.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Register = Literal["technical", "casual"]
+ModeName = Literal["development", "default"]
+StatusKind = Literal["thinking", "executing", "idle"]
+
+
+class _FrozenModel(BaseModel):
+    """Base imutável — payloads não devem ser mutados após criação."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+
+    def to_wire(self) -> dict[str, object]:
+        """Serializa pro formato que vai no Socket.IO (respeita aliases de campo)."""
+        return self.model_dump(by_alias=True)
+
+
+# --------------------------------------------------------------------------
+# Payloads Frontend → Backend
+# --------------------------------------------------------------------------
+
+
+class UserMessage(_FrozenModel):
+    """Mensagem digitada pelo usuário (evento `user:message`)."""
+
+    text: str = Field(min_length=1, max_length=10_000)
+    session_id: str | None = None
+
+
+# --------------------------------------------------------------------------
+# Payloads Backend → Frontend
+# --------------------------------------------------------------------------
+
+
+class AetherResponse(_FrozenModel):
+    """Resposta de texto da Aether (evento `aether:response`)."""
+
+    text: str
+    # `register_` evita conflito com `BaseModel.register` herdado da ModelMetaclass.
+    # No wire (Socket.IO + frontend) o campo continua sendo "register".
+    register_: Register = Field(
+        default="technical",
+        alias="register",
+        serialization_alias="register",
+    )
+    is_streaming: bool = False
+    chunk_id: str | None = None
+
+
+class AetherStatus(_FrozenModel):
+    """Mudança de estado visual (evento `aether:status`)."""
+
+    status: StatusKind
+
+
+class SystemModeChanged(_FrozenModel):
+    """Notificação de troca de modo (evento `system:mode_changed`). Fase 1+."""
+
+    previous: ModeName
+    current: ModeName
+
+
+class SystemError(_FrozenModel):
+    """Erro estruturado pro frontend (evento `system:error`)."""
+
+    code: str
+    message: str

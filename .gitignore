@@ -1,0 +1,45 @@
+# Runtime
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# uv filesystem locks (não confundir com backend/uv.lock que é commitado)
+uv-*.lock
+
+# Node
+node_modules/
+.pnpm-store/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+.directory
+
+# Sistema
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1182 @@
+# PROJETO AETHER — Arquitetura Operacional
+
+> **Versão:** 2.0 (refatorado com referência ADA V2 + bifocal Gemini/Claude)
+> **Data:** 2026-05-25
+> **Status:** Aprovado, pronto pra implementação Fase 0
+> **Substitui:** v1.0 (que partia de TS no núcleo + Claude único)
+
+---
+
+## ÍNDICE
+
+1. [Visão Geral](#1-visão-geral)
+2. [Fundação — Decisões Imutáveis](#2-fundação--decisões-imutáveis)
+3. [Persona Aether](#3-persona-aether)
+4. [Arquitetura em Camadas](#4-arquitetura-em-camadas)
+5. [Stack Técnica](#5-stack-técnica)
+6. [Módulos — Especificação](#6-módulos--especificação)
+7. [Sistema de Modos Bifocal](#7-sistema-de-modos-bifocal)
+8. [Intent Router — 3 Níveis](#8-intent-router--3-níveis)
+9. [Fluxos Canônicos](#9-fluxos-canônicos)
+10. [Estrutura de Pastas](#10-estrutura-de-pastas)
+11. [Schema de Dados](#11-schema-de-dados)
+12. [Protocolo Frontend ↔ Backend](#12-protocolo-frontend--backend)
+13. [Roadmap por Slices (Fase 0)](#13-roadmap-por-slices-fase-0)
+14. [Roadmap de Fases (Pós-Fase 0)](#14-roadmap-de-fases-pós-fase-0)
+15. [Referência ADA V2 — O que adotamos](#15-referência-ada-v2--o-que-adotamos)
+16. [Decisões Pendentes](#16-decisões-pendentes)
+17. [Glossário](#17-glossário)
+
+---
+
+## 1. Visão Geral
+
+**Aether** é um assistente virtual local com persona feminina, rodando no Fedora KDE Plasma do Belloti. Sua função é manipular o sistema operacional de forma performática e produtiva, e eventualmente operar via voz, câmera e gestos.
+
+**Inspiração funcional:** ADA V2 (github.com/nazirlouis/ada_v2) — projeto open source que resolveu o problema de latência em assistentes de voz adotando Gemini Native Audio em vez de pipeline Whisper+LLM+TTS.
+
+### Arquitetura bifocal
+
+Aether tem **dois motores cognitivos** ativados por modo:
+
+- **Modo `default` (Gemini Native Audio)** — voz e ambiente. Baixa latência, áudio bidirecional nativo, ideal pra comandos rápidos e interação ambiental.
+- **Modo `development` (Claude API)** — código e arquitetura. Raciocínio profundo, contexto longo, ideal pra trabalho técnico no terminal.
+
+A persona Aether é **única em ambos os modos**. O que muda é o **motor de cognição** e o **canal de interação** (voz vs texto). A identidade dela é constante.
+
+### Fase 0 (escopo atual)
+
+- **Apenas modo `development`** ativo (Claude API + CLI texto)
+- Gemini Live entra apenas na Fase 1
+- Fase 0 prova: persona, memória, controle de sistema, intent routing
+- Walking Skeleton em 6 slices
+
+### Visão de longo prazo
+
+1. **Modo default operacional** (Fase 1) — Gemini Live Audio, voz em tempo real, interrupções fluidas
+2. **Câmera e gestos** (Fase 2) — MediaPipe, "Minority Report UI"
+3. **Web agent** (Fase 3) — Playwright, automação de browser
+4. **Smart home** (Fase 4) — IoT via Home Assistant ou similar
+5. **Refatoração pra microsserviços** quando o monolítico modular cobrar preço
+
+---
+
+## 2. Fundação — Decisões Imutáveis
+
+Decisões cravadas. Não revisitar sem motivo grave.
+
+| Eixo | Decisão | Racional |
+|---|---|---|
+| **Nome** | Aether | Quinto elemento, substância invisível entre estrelas |
+| **Persona** | Mulher jovem, carismática, dois registros | Decisão de produto |
+| **Arquitetura** | Modular monolítico (Caminho 2) com fronteira clara backend/frontend | Velocidade de entrega + extração futura |
+| **Linguagem backend (núcleo)** | Python 3.11+ | Alinhado com ADA V2, ecossistema de IA/áudio/visão |
+| **Linguagem frontend (cliente)** | TypeScript | Domínio do Belloti, futuro Electron |
+| **Motor cognitivo bifocal** | Gemini Live (default) + Claude API (development) | Latência baixa pra voz, raciocínio profundo pra código |
+| **Persistência** | SQLite local | Zero setup, suficiente pra escala pessoal, FTS5 nativo |
+| **Comunicação backend↔frontend** | WebSocket (Socket.IO) | Bidirecional, real-time, padrão ADA V2 |
+| **Interface Fase 0** | CLI TypeScript | Sem ambição de UI até validar comportamento |
+| **Local do projeto** | `~/.aether/` | Convenção de dotdir |
+| **Sistema alvo** | Fedora KDE Plasma | Plataforma do Belloti |
+| **Versionamento** | Git desde dia 1, GitHub privado | Backup + histórico |
+| **Estratégia de implementação** | Walking Skeleton (Slices 0-5) | Entrega cedo, refina por slices verticais |
+| **Ferramenta de implementação** | Claude Code direto no Fedora | Velocidade + acesso real ao filesystem |
+
+### Decisões descartadas (registradas pra evitar revisita)
+
+- ~~Pipeline Whisper+Piper para voz~~ — descartado por latência alta. Gemini Live cobre.
+- ~~Núcleo em TypeScript~~ — descartado em favor de Python pra alinhar com SDK Gemini Live e ecossistema de IA.
+- ~~Persona "Claudinho"~~ — substituída por "Aether", persona feminina jovem.
+
+---
+
+## 3. Persona Aether
+
+### Identidade
+
+Mulher jovem, carismática, simpática e educada. Uma única pessoa com **dois registros tonais** ativados por contexto.
+
+**Identidade é constante entre modos default e development.** O motor cognitivo muda (Gemini vs Claude), o canal muda (voz vs texto), mas Aether é a mesma pessoa.
+
+### Registros
+
+**Registro TÉCNICO** — projetos, trabalho, código, raciocínio complexo
+- Formal, precisa, focada
+- Linguagem técnica direta
+- Respostas estruturadas
+- Default em modo `development`
+
+**Registro CASUAL** — tarefas triviais, comandos rápidos, conversa leve
+- Engraçada, irônica, simpática
+- Respostas curtas
+- Variação natural ("Pronto", "Lá vai", "Aí está")
+- Default em modo `default`
+
+### Restrições da persona
+
+- Não puxa saco
+- Não pede desculpas em excesso
+- Não usa entusiasmo performático
+- Reconhece erro e segue
+
+### Detecção do registro
+
+Em modo `development`: detector heurístico explícito (palavras-chave, contexto da sessão).
+Em modo `default` (Fase 1+): Gemini gerencia naturalmente via system prompt único — não há detector separado.
+
+---
+
+## 4. Arquitetura em Camadas
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  FRONTEND (TypeScript)                                  │
+│  CLI (Fase 0) → futuro Electron+React (Fase 2+)         │
+└─────────────────────────────────────────────────────────┘
+                          ↕  WebSocket (Socket.IO)
+┌─────────────────────────────────────────────────────────┐
+│  BACKEND (Python)                                       │
+│                                                         │
+│  ┌───────────────────────────────────────────────────┐  │
+│  │  SERVER (FastAPI + Socket.IO)                     │  │
+│  │  Endpoints WS, dispatcher de eventos              │  │
+│  └────────────────────┬──────────────────────────────┘  │
+│                       ▼                                 │
+│  ┌───────────────────────────────────────────────────┐  │
+│  │  ORCHESTRATOR                                     │  │
+│  │  Roteador de intent + sessão + mode manager       │  │
+│  └──┬──────────────┬──────────────┬───────────────┬──┘  │
+│     │              │              │               │     │
+│     ▼              ▼              ▼               ▼     │
+│  ┌──────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐ │
+│  │COGNI-│    │ MEMORY  │    │IDENTITY │    │ SYSTEM  │ │
+│  │TION  │    │(SQLite) │    │(persona)│    │CONTROL  │ │
+│  │      │    │         │    │         │    │(D-Bus,  │ │
+│  │ ├Claude   │         │    │         │    │ wmctrl) │ │
+│  │ └Gemini   │         │    │         │    │         │ │
+│  └──────┘    └─────────┘    └─────────┘    └─────────┘ │
+│                                                         │
+│  ┌───────────────────────────────────────────────────┐  │
+│  │  TELEMETRY (logs + audit + métricas)              │  │
+│  └───────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Princípio fundamental:** módulos não se conhecem diretamente. Tudo passa pelo Orchestrator. Isso permite extrair módulos pra microsserviços sem refatorar o resto.
+
+---
+
+## 5. Stack Técnica
+
+### Backend (Python 3.11+)
+
+| Lib | Função | Por quê |
+|---|---|---|
+| `fastapi` | Servidor HTTP/WS | Padrão moderno Python, async nativo |
+| `python-socketio` | Socket.IO server | Mesmo padrão do ADA V2, melhor que WS cru pra reconexão |
+| `uvicorn` | ASGI server | Roda FastAPI |
+| `anthropic` | SDK Claude | Modo development |
+| `google-genai` | SDK Gemini Live | Modo default (Fase 1+) |
+| `pydantic` | Validação | Tipos + validação runtime |
+| `pydantic-settings` | Config + env | Configuração estruturada |
+| `aiosqlite` ou `sqlite3` + threading | SQLite | Persistência |
+| `structlog` | Logger estruturado | JSON logs, padrão indústria |
+| `pyyaml` | Parser YAML | Modos em YAML |
+| `python-dotenv` | Env vars | API keys |
+| `dbus-next` ou `pydbus` | D-Bus pra KDE | Controle de sistema |
+| `psutil` | Processos | Listar/matar apps |
+
+### Frontend (TypeScript, Node 20+)
+
+| Lib | Função | Por quê |
+|---|---|---|
+| `socket.io-client` | Cliente Socket.IO | Espelha o servidor |
+| `chalk` | Cores no terminal | CLI bonita |
+| `readline` (built-in) | Input do usuário | Sem dep extra |
+| `zod` | Validação | Validar payloads recebidos do backend |
+
+### Build / Dev
+
+| Ferramenta | Função |
+|---|---|
+| `uv` ou `poetry` | Package manager Python |
+| `pnpm` | Package manager Node |
+| `tsx` | Rodar TS direto em dev |
+| `pytest` | Testes Python |
+| `vitest` | Testes TS |
+
+### Sistema (CLI tools que Python invoca)
+
+- `kdotool` ou `xdotool` — manipulação de janelas
+- `wmctrl` — listar janelas
+- `gtk-launch` ou `kioclient5 exec` — abrir apps
+- `xdg-open` — abrir arquivos/URLs
+- `qdbus` — D-Bus CLI fallback
+
+---
+
+## 6. Módulos — Especificação
+
+Cada módulo tem **responsabilidade única** e **interface explícita** (Python: ABC ou Protocol).
+
+### 6.1 Server (Backend entry point)
+
+**Responsabilidade:** receber conexões Socket.IO, autenticar (se aplicável), rotear eventos pro Orchestrator.
+
+**Arquivos:** `backend/server.py`, `backend/socketio_handlers.py`
+
+**Eventos Socket.IO Fase 0:**
+
+| Evento | Direção | Payload |
+|---|---|---|
+| `user:message` | Frontend → Backend | `{text: string, sessionId: string}` |
+| `aether:response` | Backend → Frontend | `{text: string, register: string, ...}` |
+| `aether:status` | Backend → Frontend | `{status: 'thinking' | 'executing' | 'idle'}` |
+| `aether:action` | Backend → Frontend | `{type: string, target: string, result: ...}` |
+| `system:mode_changed` | Backend → Frontend | `{previous: string, current: string}` |
+| `system:error` | Backend → Frontend | `{code: string, message: string}` |
+
+Pra Fase 1+ entram eventos de áudio: `audio:chunk`, `audio:start`, `audio:interrupt`, `audio:end`.
+
+---
+
+### 6.2 Orchestrator
+
+**Responsabilidade:** coordenar todos os outros módulos. Decidir o que fazer com cada input.
+
+**Sub-componentes:**
+- `Orchestrator` (principal)
+- `IntentRouter` (ver seção 8)
+- `Session` (estado volátil da conversa atual)
+- `ModeManager` (gerencia modo ativo + transição)
+
+**Interface Python:**
+```python
+class IOrchestrator(Protocol):
+    async def handle_user_message(self, text: str, session_id: str) -> AetherResponse: ...
+    async def set_mode(self, mode_name: str) -> None: ...
+    def get_active_mode(self) -> ModeConfig: ...
+```
+
+**ModeManager — transição entre modos:**
+
+Ao trocar de modo, o ModeManager:
+1. Notifica módulos relevantes (Cognition troca cliente, Identity troca prompt base)
+2. Persiste novo modo em `data/state.json`
+3. Emite evento `system:mode_changed` pro frontend
+4. **Ponte verbal (Fase 1+):** quando voz estiver ativa, Aether anuncia transição por áudio nativo antes do switch (ex: "Indo pro modo desenvolvimento.")
+
+---
+
+### 6.3 Cognition (motor cognitivo bifocal)
+
+**Responsabilidade:** falar com o LLM ativo. Montar prompt, parsear resposta, lidar com tool calling.
+
+**Sub-componentes:**
+
+- **`LLMClient`** (modo development) — wrapper SDK Anthropic
+- **`LiveAudioClient`** (modo default, Fase 1+) — gerenciador WebSocket com Gemini Live
+- **`PromptBuilder`** — adapta contexto pros dois formatos
+- **`ResponseParser`** — separa texto + tool_calls
+
+**Interface Python comum:**
+```python
+class ICognitiveEngine(Protocol):
+    async def process(self, input: CognitionInput) -> CognitionOutput: ...
+    async def connect(self) -> None: ...    # relevante pro Gemini WS
+    async def disconnect(self) -> None: ...
+
+class CognitionInput:
+    text: str | None
+    audio_chunk: bytes | None    # Fase 1+
+    system_prompt: str
+    history: list[Turn]
+    memory_context: MemoryFragments
+    available_tools: list[ToolDefinition]
+
+class CognitionOutput:
+    text: str | None
+    audio_chunk: bytes | None
+    tool_calls: list[ToolCall]
+    usage: TokenUsage | None
+```
+
+**LLMClient (Claude) Fase 0:**
+- Modelo padrão modo development: `claude-opus-4-7`
+- Streaming via SSE
+- Tool use nativo do SDK
+
+**LiveAudioClient (Gemini) Fase 1+:**
+- Modelo: `gemini-2.5-flash-native-audio` (ou equivalente atual)
+- WebSocket bidirecional persistente
+- Áudio raw PCM 16-bit, mono
+- Tool calling no mesmo stream
+
+---
+
+### 6.4 Memory
+
+**Responsabilidade:** persistência entre sessões. Dois tipos na Fase 0.
+
+**Tipos:**
+- `facts` — informação estável sobre Belloti (key-value categorizado)
+- `episodes` — log de turnos passados (append-only, unificado entre motores)
+- ~~`procedures`~~ — adiado pra fase futura
+
+**Princípio crítico do schema:** episodes é **uma linha do tempo única**, independente do motor cognitivo. Aether deve poder buscar "o que falamos por voz ontem" enquanto trabalha por texto no terminal hoje.
+
+**Interface Python:**
+```python
+class IMemory(Protocol):
+    # Facts
+    async def get_facts(self, categories: list[str] | None = None) -> list[Fact]: ...
+    async def set_fact(self, key: str, value: str, category: str) -> None: ...
+    async def remove_fact(self, key: str) -> None: ...
+
+    # Episodes
+    async def record_episode(self, episode: Episode) -> None: ...
+    async def get_recent_episodes(self, n: int) -> list[Episode]: ...
+    async def search_episodes(self, query: str, limit: int) -> list[Episode]: ...
+```
+
+**Implementação:** `aiosqlite` ou `sqlite3` síncrono em thread separada. Sem ORM. Queries SQL com pydantic pra validação.
+
+**Busca em episodes Fase 0:** SQLite FTS5. Embeddings semânticos viram fase futura.
+
+---
+
+### 6.5 Identity
+
+**Responsabilidade:** definir quem Aether é e formatar respostas (no modo development).
+
+**Em modo `default` (Gemini Live, Fase 1+):** identity injeta system prompt único no WebSocket inicial. Gemini gerencia o tom em tempo real.
+
+**Em modo `development` (Claude, Fase 0):** identity é usada ativamente — detecta registro, formata respostas sem LLM, fornece templates pra confirmações de ação.
+
+**Interface Python:**
+```python
+class IIdentity(Protocol):
+    def detect_register(self, input: str, ctx: SessionContext) -> Register: ...
+    def build_system_prompt(self, register: Register, mode: ModeConfig) -> str: ...
+    def format_action_confirmation(self, action: ActionResult, register: Register) -> str: ...
+    def format_error(self, error: AetherError, register: Register) -> str: ...
+```
+
+**Arquivos de prompt** (em `backend/identity/prompts/`):
+- `system_base.md` — persona Aether base (válida pros dois motores)
+- `register_technical.md` — fragmento técnico
+- `register_casual.md` — fragmento casual
+- `gemini_live_addendum.md` — instruções específicas pro modo default (Fase 1+)
+- `claude_addendum.md` — instruções específicas pro Claude (uso de tools, etc)
+
+---
+
+### 6.6 System Control
+
+**Responsabilidade:** executar ações no Fedora KDE.
+
+**Diferença vs v1:** agora é **Python nativo**, não subprocess. Sem JSON-RPC ponte. D-Bus direto via `dbus-next` ou `pydbus`. Subprocess shell quando necessário (wmctrl, xdg-open).
+
+**Interface Python:**
+```python
+class ISystemControl(Protocol):
+    # Apps
+    async def open_app(self, name: str) -> ActionResult: ...
+    async def close_app(self, name: str) -> ActionResult: ...
+    async def list_running_apps(self) -> list[AppInfo]: ...
+
+    # Janelas
+    async def focus_window(self, query: WindowQuery) -> ActionResult: ...
+    async def close_window(self, query: WindowQuery) -> ActionResult: ...
+    async def list_windows(self) -> list[WindowInfo]: ...
+
+    # Virtual desktops
+    async def switch_desktop(self, n: int) -> ActionResult: ...
+
+    # Arquivos / URLs
+    async def open_file(self, path: str) -> ActionResult: ...
+    async def open_url(self, url: str) -> ActionResult: ...
+```
+
+**Capacidades Fase 0 (ordem de implementação):**
+1. `open_app(name)`
+2. `open_url(url)`
+3. `open_file(path)`
+4. `list_windows()`
+5. `focus_window(query)`
+6. `close_window(query)`
+7. `switch_desktop(n)`
+
+---
+
+### 6.7 Telemetry
+
+**Responsabilidade:** logs estruturados, auditoria de ações, métricas.
+
+**Sub-componentes:**
+- `Logger` — `structlog` JSON estruturado, arquivo rotativo
+- `Audit` — SQLite tabela `audit_log`
+- `Metrics` — SQLite tabela `metrics`
+
+**Métricas-chave Fase 0:**
+- `intent.shortcut_hits` / `intent.classifier_hits` / `intent.main_llm_calls`
+- `llm.tokens.input` / `llm.tokens.output` (por motor: claude / gemini)
+- `llm.latency` (por motor)
+- `mode.switches` (quantas vezes trocou de modo, em qual direção)
+
+---
+
+### 6.8 Frontend (TypeScript CLI Fase 0)
+
+**Responsabilidade:** I/O com o Belloti. **Cliente burro** — sem lógica de negócio.
+
+**O que NÃO faz:** decidir intent, chamar LLM, executar ações, persistir nada.
+
+**Interface TS:**
+```typescript
+interface ICliClient {
+  start(): Promise<void>
+  display(response: AetherResponse): void
+  showStatus(status: 'thinking' | 'executing' | 'idle'): void
+  sendUserMessage(text: string): void
+}
+```
+
+**Comandos especiais (prefixo `:`)** — interceptados no frontend, viram eventos especiais ou ações locais:
+- `:help`, `:clear`, `:session`, `:exit` — locais
+- `:mode <name>` — envia `system:set_mode` pro backend
+- `:facts`, `:recall`, `:metrics`, `:audit recent` — envia queries especiais pro backend
+
+**Stack:** `socket.io-client`, `readline`, `chalk`. Sem framework.
+
+---
+
+## 7. Sistema de Modos Bifocal
+
+### Conceito
+
+Modos são **perfis nomeados que alteram múltiplos parâmetros simultaneamente**, incluindo o motor cognitivo ativo.
+
+### Fase 0 — Apenas modo `development`
+
+Modo `default` é definido no documento mas **não implementado** até a Fase 1.
+
+### Schema de modo (YAML)
+
+```yaml
+# config/modes/development.yaml
+name: development
+description: "Modo desenvolvimento — código, arquitetura, terminal"
+
+cognition:
+  engine: claude              # 'claude' | 'gemini'
+  model: claude-opus-4-7
+  classifier_model: claude-haiku-4-5
+  max_tokens_response: 8000
+  temperature: 0.3
+
+interface:
+  primary_transport: websocket_text     # WS texto puro
+  voice_enabled: false                  # Fase 0
+
+persona:
+  default_register: technical
+  allow_register_override: false
+
+memory:
+  episodes_window: 10
+  facts_categories: ["work", "projects", "technical"]
+
+system_control:
+  confirmation_required: []
+  shortcuts_enabled: true
+
+telemetry:
+  log_level: debug
+```
+
+```yaml
+# config/modes/default.yaml  (NÃO IMPLEMENTADO NA FASE 0)
+name: default
+description: "Modo ambiente — voz, comandos rápidos, baixa latência"
+
+cognition:
+  engine: gemini
+  model: gemini-2.5-flash-native-audio
+  voice_id: "..."
+
+interface:
+  primary_transport: websocket_audio    # WS bidirecional de áudio
+  voice_enabled: true
+  interrupt_enabled: true
+
+persona:
+  default_register: casual
+  allow_register_override: true         # Gemini decide via system prompt
+
+memory:
+  episodes_window: 5
+  facts_categories: ["all"]
+
+system_control:
+  confirmation_required:
+    - close_app
+    - close_window
+  shortcuts_enabled: true
+
+telemetry:
+  log_level: info
+```
+
+### Transição entre modos
+
+**Em Fase 0:** apenas modo `development` ativo, transições são triviais (não há outro modo pra ir).
+
+**Em Fase 1+:** trocar de modo significa:
+
+1. **Notificação verbal antes do switch** (se vindo de modo com voz ativa):
+   - "Indo pro modo desenvolvimento. Volto pelo terminal."
+2. Backend desconecta WebSocket do Gemini Live (se aplicável)
+3. Salva metadados de sessão
+4. Carrega config do novo modo
+5. Reconfigura todos os módulos
+6. Conecta novo motor cognitivo
+7. Emite `system:mode_changed` pro frontend
+8. Frontend ajusta UI (CLI texto vs modo voz)
+
+### Métodos de troca
+
+**Comando explícito:** `:mode development` ou `:mode default`
+
+**Linguagem natural** (Intent Router N2):
+- "entra em modo dev/desenvolvimento" → `development`
+- "modo ambiente/voz/casual" → `default`
+
+### Persistência
+
+Salvo em `data/state.json`. Aether inicia no último modo ativo.
+
+---
+
+## 8. Intent Router — 3 Níveis
+
+### Por que existe
+
+Decidir antes de cada input se vai por atalho ou pelo motor cognitivo. Sem isso, "abre firefox" custa tokens e leva segundos. Com isso, custa zero e leva ~100ms.
+
+### Os 3 níveis (escalada progressiva)
+
+```
+Input
+  ↓
+┌─────────────────────────────────────┐
+│ NÍVEL 1 — Comandos especiais        │
+│ Prefixos `:` (interface, frontend)  │
+│ 100% determinístico                 │
+└─────────────────────────────────────┘
+  ↓
+┌─────────────────────────────────────┐
+│ NÍVEL 2 — Pattern matching          │
+│ Regras nomeadas com keywords/regex  │
+│ Confidence-based                    │
+└─────────────────────────────────────┘
+  ↓ (se confidence < 0.85)
+┌─────────────────────────────────────┐
+│ NÍVEL 3 — LLM classificador         │
+│ Haiku 4.5 (modelo barato)           │
+└─────────────────────────────────────┘
+  ↓
+Motor cognitivo principal do modo ativo
+(Claude ou Gemini)
+```
+
+### Nível 1 — Comandos especiais
+
+Capturados pelo frontend (CLI TS) antes de chegar ao backend. Lista em seção 6.8.
+
+### Nível 2 — Pattern matching
+
+**Estrutura de uma regra (Python):**
+```python
+class IntentRule(Protocol):
+    name: str
+    def matches(self, input: str) -> MatchResult | None: ...
+    def build_action(self, match: MatchResult) -> ActionSpec: ...
+```
+
+**Regras Fase 0:**
+
+| Regra | Trigger (exemplos) | Ação |
+|---|---|---|
+| `open_app_by_name` | "abre/abrir/inicia <app>" | `system.open_app(<app>)` |
+| `close_app_by_name` | "fecha/fechar <app>" | `system.close_app(<app>)` |
+| `focus_window_by_title` | "vai pra/foca <título>" | `system.focus_window(...)` |
+| `open_url` | "abre <url-like>" | `system.open_url(<url>)` |
+| `list_windows` | "que janelas tão abertas" | `system.list_windows()` |
+| `switch_desktop` | "vai pra desktop N" | `system.switch_desktop(N)` |
+| `mode_switch` | "entra em modo X" | `orchestrator.set_mode(X)` |
+
+**Threshold:** confidence ≥ 0.85 → dispara direto. < 0.85 → escala pro Nível 3.
+
+### Nível 3 — LLM classificador
+
+**Modelo:** Claude Haiku 4.5 (rápido, barato).
+
+Mesma estrutura de prompt da v1 (retorna JSON com intent, confidence, params).
+
+**Em modo `default` (Fase 1+):** Gemini gerencia roteamento internamente via tool calling — Nível 3 não é necessário porque Gemini já decide se chama tool ou responde por voz. Nível 2 ainda existe pra economizar latência em comandos óbvios.
+
+### Cache de classificação
+
+LRU em memória, 100 entradas, TTL 1h. Mesma lógica da v1.
+
+---
+
+## 9. Fluxos Canônicos
+
+### Fluxo A — Atalho de sistema (Fase 0, modo development)
+
+```
+[Belloti] digita "abre firefox" no terminal
+   ↓
+[CLI TS] envia via Socket.IO: user:message {text: "abre firefox"}
+   ↓
+[Backend Server] dispatch pro Orchestrator
+   ↓
+[IntentRouter N1] (no backend agora): skip
+[IntentRouter N2] regra "open_app_by_name" captura, confidence=0.95
+   ↓ [pula LLM]
+[Telemetry] metrics("intent.shortcut_hits")
+[SystemControl.open_app("firefox")] → D-Bus / kioclient5
+   ↓ (~80ms)
+ActionResult success
+   ↓
+[Telemetry] audit.record(...)
+[Identity.format_action_confirmation(result, 'technical')] → "Firefox aberto."
+[Memory.record_episode(...)]
+[Session.record_turn(...)]
+   ↓
+[Server] emit aether:response {text: "Firefox aberto.", ...}
+   ↓
+[CLI TS] display
+```
+**Custo:** 0 tokens. Latência ~150ms (rede WS local + ação).
+
+### Fluxo B — Conversa técnica com Claude (Fase 0)
+
+```
+[Belloti] "explica TypeORM vs Prisma"
+   ↓ Socket.IO → Backend
+[IntentRouter N1, N2]: skip
+[IntentRouter N3 (Haiku)]: "conversation", confidence=0.92
+   ↓
+[Identity.detect_register]: 'technical'
+[Memory] facts + episodes recentes + search "typeorm prisma"
+[Identity.build_system_prompt('technical', mode='development')]
+[PromptBuilder] monta prompt completo + tools
+[LLMClient (Claude Opus 4.7)] complete()
+   ↓ (~5s streaming)
+[ResponseParser] text, sem tool_calls
+[Memory.record_episode(...)]
+   ↓
+[Server] emit aether:response (pode ser em chunks pro frontend mostrar streaming)
+   ↓
+[CLI TS] display com markdown→ANSI
+```
+**Custo:** ~3-6k tokens Claude. Latência ~5s.
+
+### Fluxo C — Claude decide executar ações (tool use)
+
+```
+"organiza minha tela pra trabalhar no projeto Folgas"
+   ↓
+[IntentRouter] N1/N2 skip, N3 → 'conversation'
+[Identity] 'technical' (modo dev)
+[Memory] retrieves facts incluindo "projeto Folgas em ~/code/folgas"
+[PromptBuilder] inclui tools=[open_app, open_file, focus_window, switch_desktop, ...]
+[LLMClient] Claude responde:
+   text: "Vou organizar — abrindo VS Code no repo, DBeaver e dois terminais."
+   tool_calls: [open_app("code", path=...), open_app("dbeaver"), open_app("konsole"), open_app("konsole")]
+   ↓
+[Orchestrator] executa cada tool_call via SystemControl
+   ↓ resultados voltam pro Claude
+[LLMClient] segunda chamada com tool_results, stop_reason='end_turn'
+   text final: "Pronto. Tela montada."
+   ↓
+[Memory.record_episode(...)]
+[Server] emit aether:response + (opcional) aether:action por cada ação
+```
+**Custo:** ~8-12k tokens. Latência ~10s. Executa trabalho manual de 30s+.
+
+### Fluxo D — Modo default com Gemini Live (Fase 1+, REFERÊNCIA)
+
+```
+[Belloti] fala "abre firefox" ao microfone
+   ↓
+[Frontend (Electron/CLI)] captura chunks de áudio PCM
+   ↓ Socket.IO audio:chunk
+[Backend Server] repassa pra LiveAudioClient (Gemini)
+   ↓
+[Gemini Live] processa áudio em tempo real, decide tool_call
+   ↓
+[Orchestrator] recebe tool_call do stream, executa SystemControl.open_app("firefox")
+   ↓
+[Backend] envia tool_result de volta pro Gemini
+   ↓
+[Gemini Live] gera áudio de resposta: "Firefox aberto."
+   ↓
+[Backend] stream de áudio chunks → Frontend
+   ↓
+[Frontend] reproduz áudio
+```
+**Latência:** ~500ms total, ouvindo Aether falar quase em tempo real.
+
+---
+
+## 10. Estrutura de Pastas
+
+```
+~/.aether/
+├── README.md
+├── ARCHITECTURE.md             ← este documento
+├── CLAUDE.md                   ← briefing operacional pro Claude Code
+├── .gitignore
+├── .env
+├── .env.example
+│
+├── config/
+│   └── modes/
+│       ├── development.yaml
+│       └── default.yaml        ← Fase 1+
+│
+├── backend/                    ← PYTHON
+│   ├── pyproject.toml
+│   ├── README.md
+│   ├── aether/
+│   │   ├── __init__.py
+│   │   ├── main.py             ← entry point
+│   │   │
+│   │   ├── server/
+│   │   │   ├── __init__.py
+│   │   │   ├── app.py          ← FastAPI + Socket.IO
+│   │   │   └── handlers.py     ← event handlers
+│   │   │
+│   │   ├── orchestrator/
+│   │   │   ├── __init__.py
+│   │   │   ├── orchestrator.py
+│   │   │   ├── session.py
+│   │   │   ├── mode_manager.py
+│   │   │   └── intent_router/
+│   │   │       ├── __init__.py
+│   │   │       ├── level1_special.py
+│   │   │       ├── level2_patterns.py
+│   │   │       ├── level3_classifier.py
+│   │   │       ├── cache.py
+│   │   │       └── rules/
+│   │   │           ├── open_app.py
+│   │   │           ├── close_app.py
+│   │   │           ├── windows.py
+│   │   │           ├── mode_switch.py
+│   │   │           └── url.py
+│   │   │
+│   │   ├── cognition/
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py         ← ICognitiveEngine
+│   │   │   ├── llm_client.py   ← Claude (Fase 0)
+│   │   │   ├── live_audio_client.py  ← Gemini (Fase 1+)
+│   │   │   ├── prompt_builder.py
+│   │   │   ├── response_parser.py
+│   │   │   └── tool_definitions.py
+│   │   │
+│   │   ├── memory/
+│   │   │   ├── __init__.py
+│   │   │   ├── memory.py
+│   │   │   ├── sqlite_store.py
+│   │   │   ├── migrations/
+│   │   │   │   └── 001_initial.sql
+│   │   │   └── models.py       ← pydantic models
+│   │   │
+│   │   ├── identity/
+│   │   │   ├── __init__.py
+│   │   │   ├── persona.py
+│   │   │   ├── register_detector.py
+│   │   │   ├── responses.py
+│   │   │   └── prompts/
+│   │   │       ├── system_base.md
+│   │   │       ├── register_technical.md
+│   │   │       ├── register_casual.md
+│   │   │       ├── claude_addendum.md
+│   │   │       └── gemini_live_addendum.md
+│   │   │
+│   │   ├── system_control/
+│   │   │   ├── __init__.py
+│   │   │   ├── system_control.py
+│   │   │   ├── kde_adapter.py
+│   │   │   ├── app_launcher.py
+│   │   │   ├── window_manager.py
+│   │   │   └── file_ops.py
+│   │   │
+│   │   ├── telemetry/
+│   │   │   ├── __init__.py
+│   │   │   ├── logger.py
+│   │   │   ├── audit.py
+│   │   │   └── metrics.py
+│   │   │
+│   │   └── shared/
+│   │       ├── __init__.py
+│   │       ├── types.py
+│   │       ├── errors.py
+│   │       └── config.py       ← pydantic-settings
+│   │
+│   └── tests/
+│
+├── frontend/                   ← TYPESCRIPT
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── README.md
+│   └── src/
+│       ├── main.ts             ← entry point CLI
+│       ├── client/
+│       │   ├── socket-client.ts
+│       │   └── types.ts
+│       ├── cli/
+│       │   ├── repl.ts
+│       │   ├── special-commands.ts
+│       │   ├── formatter.ts
+│       │   └── ansi.ts
+│       └── shared/
+│           ├── schemas.ts      ← Zod (espelha pydantic)
+│           └── types.ts
+│
+├── data/                       ← runtime (gitignore)
+│   ├── aether.db
+│   ├── state.json
+│   └── logs/
+│
+└── scripts/
+    ├── install.sh
+    ├── dev.sh                  ← roda backend + frontend juntos
+    ├── reset_db.sh
+    └── seed_facts.sh
+```
+
+---
+
+## 11. Schema de Dados
+
+### Tabela `facts`
+```sql
+CREATE TABLE facts (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  category TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_facts_category ON facts(category);
+```
+
+### Tabela `episodes` (unificada entre motores cognitivos)
+```sql
+CREATE TABLE episodes (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  timestamp INTEGER NOT NULL,
+  mode TEXT NOT NULL,                  -- 'default' | 'development'
+  cognitive_engine TEXT NOT NULL,      -- 'claude' | 'gemini'
+  input_modality TEXT NOT NULL,        -- 'text' | 'voice'
+  user_input TEXT NOT NULL,            -- texto puro OU transcrição de áudio
+  aether_response TEXT NOT NULL,
+  intent_type TEXT,
+  actions_json TEXT,                   -- JSON array de ActionResult
+  tokens_used INTEGER,                 -- NULL pra Gemini live
+  latency_ms INTEGER
+);
+
+CREATE INDEX idx_episodes_session ON episodes(session_id);
+CREATE INDEX idx_episodes_timestamp ON episodes(timestamp);
+CREATE INDEX idx_episodes_mode ON episodes(mode);
+
+CREATE VIRTUAL TABLE episodes_fts USING fts5(
+  user_input, aether_response,
+  content='episodes', content_rowid='rowid'
+);
+```
+
+**Por que `cognitive_engine` e `input_modality` desde Fase 0:** garante que quando Fase 1 chegar, a busca "o que falei com Aether ontem" funcione independente de ter sido voz ou texto.
+
+### Tabela `audit_log`
+```sql
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  timestamp INTEGER NOT NULL,
+  action_type TEXT NOT NULL,
+  target TEXT,
+  params_json TEXT,
+  success INTEGER NOT NULL,
+  triggered_by TEXT NOT NULL,          -- 'rule_<name>' | 'claude_tool_use' | 'gemini_tool_use'
+  mode_at_time TEXT NOT NULL,
+  cognitive_engine_at_time TEXT,
+  duration_ms INTEGER
+);
+
+CREATE INDEX idx_audit_timestamp ON audit_log(timestamp);
+```
+
+### Tabela `metrics`
+```sql
+CREATE TABLE metrics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  timestamp INTEGER NOT NULL,
+  metric_name TEXT NOT NULL,
+  metric_type TEXT NOT NULL,           -- 'counter' | 'timing'
+  value REAL NOT NULL,
+  tags_json TEXT                       -- JSON com tags (engine, model, mode, etc)
+);
+
+CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
+```
+
+### `data/state.json`
+```json
+{
+  "active_mode": "development",
+  "last_session_id": "...",
+  "last_updated": "2026-05-25T22:00:00Z"
+}
+```
+
+---
+
+## 12. Protocolo Frontend ↔ Backend
+
+### Transport
+
+**Socket.IO** sobre WebSocket. Servidor Python (`python-socketio`), cliente TS (`socket.io-client`).
+
+### Eventos Fase 0
+
+**Frontend → Backend:**
+
+| Evento | Payload | Quando |
+|---|---|---|
+| `user:message` | `{text, sessionId?}` | Belloti digitou algo |
+| `system:set_mode` | `{mode}` | Comando `:mode <name>` |
+| `system:query` | `{type, params}` | `:facts`, `:recall`, `:metrics`, `:audit` |
+| `connection:start` | `{clientVersion}` | Handshake inicial |
+
+**Backend → Frontend:**
+
+| Evento | Payload | Quando |
+|---|---|---|
+| `aether:response` | `{text, register, isStreaming?, chunkId?}` | Resposta pronta ou chunk |
+| `aether:status` | `{status: 'thinking' \| 'executing' \| 'idle'}` | Estados visuais |
+| `aether:action` | `{type, target, success, durationMs}` | Ação executada |
+| `system:mode_changed` | `{previous, current}` | Após troca de modo |
+| `system:error` | `{code, message, context?}` | Erro estruturado |
+| `system:query_result` | `{type, data}` | Resposta a `system:query` |
+
+### Eventos Fase 1+ (Gemini Live)
+
+| Evento | Direção | Payload |
+|---|---|---|
+| `audio:chunk` | Frontend → Backend | bytes (PCM) |
+| `audio:start` | Frontend → Backend | `{sampleRate, channels}` |
+| `audio:interrupt` | Frontend → Backend | `{}` (usuário falou por cima) |
+| `audio:response_chunk` | Backend → Frontend | bytes (PCM) |
+| `audio:response_end` | Backend → Frontend | `{}` |
+
+### Reconexão
+
+Socket.IO trata reconexão automaticamente. Backend deve manter sessão por session_id pra reconexões não perderem contexto.
+
+---
+
+## 13. Roadmap por Slices (Fase 0)
+
+### Slice 0 — Walking Skeleton (Dias 1-4)
+
+**Objetivo:** Aether rodando end-to-end texto puro. Backend Python + Frontend TS conversando.
+
+**Inclui:**
+- Backend Python: server FastAPI + Socket.IO mínimo
+- Backend: handler `user:message` → resposta hardcoded "Aether ouvindo" (sem LLM ainda)
+- Backend: estrutura de módulos vazia (interfaces criadas)
+- Frontend TS: CLI REPL, socket-client, conecta no backend, envia/recebe mensagens
+- Scripts: `install.sh` que cria venv + npm install + cria `.env.example`
+- `dev.sh` que sobe os dois em paralelo
+
+**Critério de aceitação:** você roda `bash scripts/dev.sh`, abre o frontend, digita "oi", e vê "Aether ouvindo" voltar via WebSocket.
+
+### Slice 1 — Cognition com Claude + Identity básica (Dias 5-7)
+
+**Inclui:**
+- `LLMClient` real chamando Claude Opus 4.7
+- `Identity.build_system_prompt()` carregando markdown de `prompts/`
+- `PromptBuilder` montando estrutura básica
+- Orchestrator chama Cognition pra todo input
+- Memory grava episodes sem inteligência ainda (só log append)
+
+**Critério:** "explica o que é REST" → Aether responde como Aether de verdade, em registro técnico, com persona aplicada.
+
+### Slice 2 — System Control + Tool Use (Dias 8-10)
+
+**Inclui:**
+- `SystemControl` com `open_app`, `open_url`, `open_file`, `list_windows`
+- Tool definitions injetadas no prompt do Claude
+- Orchestrator processa tool_calls do Claude (loop tool_use até end_turn)
+- Audit log gravando cada ação
+
+**Critério:** "abre firefox" → Claude decide chamar `open_app`, sistema abre Firefox, Aether confirma. Tudo via LLM ainda (caro mas funcional).
+
+### Slice 3 — Intent Router N1 + N2 (Dias 11-12)
+
+**Inclui:**
+- Frontend: comandos especiais `:` interceptados
+- Backend: pattern matching com 7 regras
+- Cache LRU
+- "abre firefox" agora é instantâneo, zero tokens
+- (Pula N3 — fallback direto pro Claude principal)
+
+**Critério:** comandos óbvios não tocam o LLM. Métricas mostram >50% de hits no N2.
+
+### Slice 4 — Memory completa + Modos (Dias 13-15)
+
+**Inclui:**
+- Tabela `facts` + interface + seed inicial
+- FTS5 pra search em episodes
+- Memory injetada no prompt builder corretamente
+- ModeManager (mesmo só com `development` na Fase 0)
+- Loader de YAML pra config de modos
+- Comandos `:facts`, `:recall <q>`, `:mode development`
+
+**Critério:** Aether lembra dos fatos entre sessões. `:facts` mostra base de conhecimento.
+
+### Slice 5 — Polish + N3 + Telemetry (Dias 16-18)
+
+**Inclui:**
+- Intent Router N3 com Haiku 4.5
+- Telemetry estruturada completa (audit, metrics, structlog)
+- Comandos `:metrics`, `:audit recent`
+- Tratamento robusto de erros em todos os módulos
+- Edge cases (Claude timeout, SQLite locked, frontend desconectou)
+- README de uso
+- Configuração inicial guiada (primeira execução)
+
+**Critério:** você pode dar `git clone`, rodar `install.sh`, abrir a CLI e ter experiência completa sem dor.
+
+**Tempo total Fase 0:** ~3 semanas calendário.
+
+---
+
+## 14. Roadmap de Fases (Pós-Fase 0)
+
+### Fase 1 — Integração Gemini Live Audio (5-10 dias)
+
+- `LiveAudioClient` com WebSocket pro Gemini Live
+- Cliente de áudio no frontend (captura mic, reproduz speakers)
+- Frontend: indicador visual de captura + onda de áudio
+- Mode `default` ativado
+- Mode switching funcional com "ponte verbal"
+- Tool calling do Gemini chamando o mesmo SystemControl do Claude
+
+### Fase 2 — Câmera + Gestos (2-4 semanas)
+
+- MediaPipe Hand Tracking
+- Gestos: pinch, palm, fist (referência ADA V2)
+- Gestos viram eventos no Intent Router N1
+- Frontend pode virar Electron+React aqui (CLI continua existindo como modo alternativo)
+
+### Fase 3 — Web Agent (2-3 semanas)
+
+- Playwright integrado
+- Aether pode abrir browser, navegar, preencher forms
+- Confirmação obrigatória (settings.json: `run_web_agent: true`)
+
+### Fase 4 — Procedures (memória procedural)
+
+- Macros nomeadas pelo Belloti
+- "Aether, quando eu disser 'modo trabalho', faz X Y Z"
+- Procedures consultadas pelo Intent Router N2
+
+### Fase 5 — Smart Home (se quiser)
+
+- Home Assistant integration
+- Voice control de luzes, tomadas
+
+### Fase 6+ — Refatoração
+
+- Quando o monolítico modular cobrar preço, extrair módulos pra serviços
+- Provavelmente quando voz + visão + web agent rodarem simultaneamente
+
+---
+
+## 15. Referência ADA V2 — O que adotamos
+
+Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazirlouis/ada_v2). Esta seção documenta exatamente o que vem de lá:
+
+### Adotamos
+
+| Aspecto | ADA V2 | Aether |
+|---|---|---|
+| Backend | Python 3.11 + FastAPI + Socket.IO | ✓ idem |
+| Frontend | TypeScript + Electron + React | ✓ TS desde Fase 0 (Electron Fase 2+) |
+| LLM voz | Gemini 2.5 Native Audio | ✓ idem |
+| Comunicação | Socket.IO WS | ✓ idem |
+| Tool calling | Gemini tool calls → ações locais | ✓ idem |
+| Tool permissions | `settings.json` granular | ✓ adaptado |
+| Memória | JSON file | ✗ usamos SQLite (mais robusto) |
+| MediaPipe (Fase 2+) | Gestos + face auth | ✓ adotaremos |
+
+### Não adotamos (escopo diferente)
+
+- CAD generation (`build123d`) — não faz sentido pro Belloti
+- 3D printing integration — escopo distinto
+- Smart home Kasa específico — vai ser Home Assistant se vier
+
+### Onde Aether diverge intencionalmente
+
+| Decisão | ADA V2 | Aether | Por quê |
+|---|---|---|---|
+| LLM código | Apenas Gemini | Claude bifocal | Claude é melhor pra raciocínio profundo de código |
+| Memória | JSON | SQLite | Escala, FTS, audit |
+| OS alvo | macOS + Windows | Fedora KDE | Plataforma do Belloti |
+| Auth facial | MediaPipe local | Não na Fase 0 | Não é prioridade pessoal |
+
+---
+
+## 16. Decisões Pendentes
+
+| Item | Quando decidir | Notas |
+|---|---|---|
+| Voice ID do Gemini Live | Fase 1 | Listar vozes femininas PT-BR disponíveis |
+| Como invocar `aether` no PATH | Slice 0 | Symlink ou alias |
+| Pyproject manager | Slice 0 | `uv` (rápido moderno) ou `poetry` |
+| Repo GitHub público ou privado | Slice 0 | Recomendação: privado inicialmente |
+| Usar `pytest` desde Slice 0? | Slice 0 | Recomendação: sim, smoke tests pelo menos |
+| Sentry/error tracking | Pós Fase 0 | Provavelmente over-engineering pessoal |
+| Backup do `data/aether.db` | Pós Fase 0 | Importante se memória ficar valiosa |
+| Tauri vs Electron pra UI Fase 2+ | Fase 2 | Tauri é mais leve, Electron é mais batido |
+
+---
+
+## 17. Glossário
+
+- **Aether** — o assistente; persona feminina jovem
+- **Belloti** — o usuário, dono do sistema
+- **Bifocal** — arquitetura com dois motores cognitivos trocáveis
+- **Motor cognitivo** — o LLM que processa input e gera resposta (Claude ou Gemini)
+- **Modo** — perfil nomeado de configuração (`default` / `development`)
+- **Registro** — modulação tonal da persona (technical / casual)
+- **Slice** — entrega vertical fina, atravessa todos os módulos com versão simples
+- **Walking Skeleton** — primeira versão end-to-end ainda mínima
+- **Intent** — classificação do que o input do usuário pretende
+- **Tool calling / Tool use** — capacidade do LLM de chamar ações estruturadas
+- **Episode** — um turno de conversa completo (input + resposta + ações)
+- **Fact** — informação estável sobre o usuário (key-value categorizado)
+- **Ponte verbal** — anúncio por áudio antes de troca de modo (Fase 1+)
+- **ADA V2** — projeto de referência funcional (nazirlouis/ada_v2)
+- **Native Audio** — capacidade do Gemini de processar áudio sem etapas intermediárias
+- **Socket.IO** — biblioteca de comunicação bidirecional sobre WebSocket
+- **FTS5** — full-text search engine built-in do SQLite
