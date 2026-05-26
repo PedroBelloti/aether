@@ -2,7 +2,7 @@
 
 Assistente virtual local com persona feminina pra Fedora KDE Plasma.
 
-> **Status:** Fase 0 / Slice 0 em andamento (Walking Skeleton). Apenas modo `development` (Claude API + CLI texto). Gemini Live e voz entram na Fase 1.
+> **Status:** Fase 0 / Slice 0 concluído (Walking Skeleton). Apenas modo `development` (Claude API + CLI texto). Gemini Live e voz entram na Fase 1.
 
 Documentação:
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — fonte da verdade da arquitetura (17 seções)
@@ -34,7 +34,7 @@ cd frontend && pnpm dev
 
 ## Status por slice
 
-- [x] **Slice 0 — Walking Skeleton (em andamento)** — backend Python + frontend TS conversando via Socket.IO, resposta hardcoded
+- [x] **Slice 0 — Walking Skeleton** — backend Python + frontend TS conversando via Socket.IO, resposta hardcoded
 - [ ] Slice 1 — Cognition (Claude) + Identity básica
 - [ ] Slice 2 — System Control + Tool Use
 - [ ] Slice 3 — Intent Router N1 + N2
