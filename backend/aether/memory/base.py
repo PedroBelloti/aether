@@ -6,8 +6,6 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from aether.shared.types import ModeName
-
 
 class Fact(BaseModel):
     key: str
@@ -21,8 +19,7 @@ class Episode(BaseModel):
     id: str
     session_id: str
     timestamp: int
-    mode: ModeName
-    cognitive_engine: str  # 'claude' | 'gemini'
+    cognitive_engine: str  # 'gemini' (forward-compat pra futuros motores)
     input_modality: str  # 'text' | 'voice'
     user_input: str
     aether_response: str

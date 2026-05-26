@@ -10,7 +10,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 Register = Literal["technical", "casual"]
-ModeName = Literal["development", "default"]
 StatusKind = Literal["thinking", "executing", "idle"]
 
 
@@ -60,13 +59,6 @@ class AetherStatus(_FrozenModel):
     """Mudança de estado visual (evento `aether:status`)."""
 
     status: StatusKind
-
-
-class SystemModeChanged(_FrozenModel):
-    """Notificação de troca de modo (evento `system:mode_changed`). Fase 1+."""
-
-    previous: ModeName
-    current: ModeName
 
 
 class SystemError(_FrozenModel):

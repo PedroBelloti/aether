@@ -4,7 +4,6 @@
 import { z } from 'zod';
 
 export const RegisterSchema = z.enum(['technical', 'casual']);
-export const ModeNameSchema = z.enum(['development', 'default']);
 export const StatusKindSchema = z.enum(['thinking', 'executing', 'idle']);
 
 // Frontend → Backend ---------------------------------------------------------
@@ -30,9 +29,4 @@ export const AetherStatusSchema = z.object({
 export const SystemErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
-});
-
-export const SystemModeChangedSchema = z.object({
-  previous: ModeNameSchema,
-  current: ModeNameSchema,
 });

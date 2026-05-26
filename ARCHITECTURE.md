@@ -1,9 +1,9 @@
 # PROJETO AETHER — Arquitetura Operacional
 
-> **Versão:** 1.0 (refatorado com referência ADA V2 + bifocal Gemini/Claude)
-> **Data:** 2026-05-25
+> **Versão:** 1.1 (motor único Gemini — bifocal descartado)
+> **Data:** 2026-05-26
 > **Status:** Aprovado, pronto pra implementação Fase 0
-> **Substitui:** v1.0 (que partia de TS no núcleo + Claude único)
+> **Substitui:** v1.0 (bifocal Claude+Gemini, abandonado por custo da Claude API)
 
 ---
 
@@ -35,19 +35,16 @@
 
 **Inspiração funcional:** ADA V2 (github.com/nazirlouis/ada_v2) — projeto open source que resolveu o problema de latência em assistentes de voz adotando Gemini Native Audio em vez de pipeline Whisper+LLM+TTS.
 
-### Arquitetura bifocal
+### Motor cognitivo
 
-Aether tem **dois motores cognitivos** ativados por modo:
+Aether usa **Gemini 2.5 Flash** (texto) como único motor cognitivo na Fase 0. Na Fase 1+, o canal de voz entra via **Gemini Live Audio** (mesma família, mantendo coerência LLM end-to-end).
 
-- **Modo `default` (Gemini Native Audio)** — voz e ambiente. Baixa latência, áudio bidirecional nativo, ideal pra comandos rápidos e interação ambiental.
-- **Modo `development` (Claude API)** — código e arquitetura. Raciocínio profundo, contexto longo, ideal pra trabalho técnico no terminal.
-
-A persona Aether é **única em ambos os modos**. O que muda é o **motor de cognição** e o **canal de interação** (voz vs texto). A identidade dela é constante.
+A interface `ICognitiveEngine` (Protocol) fica preservada como porta de troca futura, mas existe apenas uma implementação concreta. A persona Aether é **única em todos os canais** (texto Fase 0, voz Fase 1+); só o canal muda.
 
 ### Fase 0 (escopo atual)
 
-- **Apenas modo `development`** ativo (Claude API + CLI texto)
-- Gemini Live entra apenas na Fase 1
+- Texto puro via Gemini 2.5 Flash + CLI TypeScript
+- Voz (Gemini Live Audio) entra apenas na Fase 1
 - Fase 0 prova: persona, memória, controle de sistema, intent routing
 - Walking Skeleton em 6 slices
 
@@ -72,7 +69,7 @@ Decisões cravadas. Não revisitar sem motivo grave.
 | **Arquitetura** | Modular monolítico (Caminho 2) com fronteira clara backend/frontend | Velocidade de entrega + extração futura |
 | **Linguagem backend (núcleo)** | Python 3.11+ | Alinhado com ADA V2, ecossistema de IA/áudio/visão |
 | **Linguagem frontend (cliente)** | TypeScript | Domínio do Belloti, futuro Electron |
-| **Motor cognitivo bifocal** | Gemini Live (default) + Claude API (development) | Latência baixa pra voz, raciocínio profundo pra código |
+| **Motor cognitivo** | Gemini 2.5 Flash (texto Fase 0) → Gemini Live Audio (voz Fase 1+) | Custo viável e mesma família LLM end-to-end |
 | **Persistência** | SQLite local | Zero setup, suficiente pra escala pessoal, FTS5 nativo |
 | **Comunicação backend↔frontend** | WebSocket (Socket.IO) | Bidirecional, real-time, padrão ADA V2 |
 | **Interface Fase 0** | CLI TypeScript | Sem ambição de UI até validar comportamento |
@@ -87,6 +84,8 @@ Decisões cravadas. Não revisitar sem motivo grave.
 - ~~Pipeline Whisper+Piper para voz~~ — descartado por latência alta. Gemini Live cobre.
 - ~~Núcleo em TypeScript~~ — descartado em favor de Python pra alinhar com SDK Gemini Live e ecossistema de IA.
 - ~~Persona "Claudinho"~~ — substituída por "Aether", persona feminina jovem.
+- ~~Motor cognitivo bifocal Claude+Gemini~~ — descartado em 2026-05-26 por inviabilidade de custo da Claude API. Gemini cobre texto agora e voz na Fase 1+, mantendo coerência de família. Interface `ICognitiveEngine` preservada pra adições futuras.
+- ~~Sistema de modos (`development`/`default`) com `ModeManager`~~ — descartado junto com o bifocal: perdeu razão de existir (era a chave da troca de motor). Registros tonais (`technical`/`casual`) continuam — são da persona, ortogonais.
 
 ---
 
@@ -96,7 +95,7 @@ Decisões cravadas. Não revisitar sem motivo grave.
 
 Mulher jovem, carismática, simpática e educada. Uma única pessoa com **dois registros tonais** ativados por contexto.
 
-**Identidade é constante entre modos default e development.** O motor cognitivo muda (Gemini vs Claude), o canal muda (voz vs texto), mas Aether é a mesma pessoa.
+**Identidade é constante entre canais.** O motor cognitivo é único (Gemini); só o canal muda (texto Fase 0, voz Fase 1+). Aether é a mesma pessoa em qualquer canal.
 
 ### Registros
 
@@ -104,13 +103,13 @@ Mulher jovem, carismática, simpática e educada. Uma única pessoa com **dois r
 - Formal, precisa, focada
 - Linguagem técnica direta
 - Respostas estruturadas
-- Default em modo `development`
+- Default em texto (Fase 0)
 
 **Registro CASUAL** — tarefas triviais, comandos rápidos, conversa leve
 - Engraçada, irônica, simpática
 - Respostas curtas
 - Variação natural ("Pronto", "Lá vai", "Aí está")
-- Default em modo `default`
+- Ativado por heurística/contexto (palavras curtas, tarefas triviais)
 
 ### Restrições da persona
 
@@ -121,8 +120,8 @@ Mulher jovem, carismática, simpática e educada. Uma única pessoa com **dois r
 
 ### Detecção do registro
 
-Em modo `development`: detector heurístico explícito (palavras-chave, contexto da sessão).
-Em modo `default` (Fase 1+): Gemini gerencia naturalmente via system prompt único — não há detector separado.
+Em texto (Fase 0): detector heurístico explícito (palavras-chave, contexto da sessão), default técnico.
+Em voz (Fase 1+): Gemini Live gerencia naturalmente via system prompt único — não há detector separado.
 
 ---
 
@@ -144,7 +143,7 @@ Em modo `default` (Fase 1+): Gemini gerencia naturalmente via system prompt úni
 │                       ▼                                 │
 │  ┌───────────────────────────────────────────────────┐  │
 │  │  ORCHESTRATOR                                     │  │
-│  │  Roteador de intent + sessão + mode manager       │  │
+│  │  Roteador de intent + sessão                      │  │
 │  └──┬──────────────┬──────────────┬───────────────┬──┘  │
 │     │              │              │               │     │
 │     ▼              ▼              ▼               ▼     │
@@ -152,8 +151,7 @@ Em modo `default` (Fase 1+): Gemini gerencia naturalmente via system prompt úni
 │  │COGNI-│    │ MEMORY  │    │IDENTITY │    │ SYSTEM  │ │
 │  │TION  │    │(SQLite) │    │(persona)│    │CONTROL  │ │
 │  │      │    │         │    │         │    │(D-Bus,  │ │
-│  │ ├Claude   │         │    │         │    │ wmctrl) │ │
-│  │ └Gemini   │         │    │         │    │         │ │
+│  │Gemini│    │         │    │         │    │ wmctrl) │ │
 │  └──────┘    └─────────┘    └─────────┘    └─────────┘ │
 │                                                         │
 │  ┌───────────────────────────────────────────────────┐  │
@@ -175,8 +173,7 @@ Em modo `default` (Fase 1+): Gemini gerencia naturalmente via system prompt úni
 | `fastapi` | Servidor HTTP/WS | Padrão moderno Python, async nativo |
 | `python-socketio` | Socket.IO server | Mesmo padrão do ADA V2, melhor que WS cru pra reconexão |
 | `uvicorn` | ASGI server | Roda FastAPI |
-| `anthropic` | SDK Claude | Modo development |
-| `google-genai` | SDK Gemini Live | Modo default (Fase 1+) |
+| `google-genai` | SDK Gemini | Texto Fase 0 + voz Fase 1+ |
 | `pydantic` | Validação | Tipos + validação runtime |
 | `pydantic-settings` | Config + env | Configuração estruturada |
 | `aiosqlite` ou `sqlite3` + threading | SQLite | Persistência |
@@ -233,7 +230,6 @@ Cada módulo tem **responsabilidade única** e **interface explícita** (Python:
 | `aether:response` | Backend → Frontend | `{text: string, register: string, ...}` |
 | `aether:status` | Backend → Frontend | `{status: 'thinking' | 'executing' | 'idle'}` |
 | `aether:action` | Backend → Frontend | `{type: string, target: string, result: ...}` |
-| `system:mode_changed` | Backend → Frontend | `{previous: string, current: string}` |
 | `system:error` | Backend → Frontend | `{code: string, message: string}` |
 
 Pra Fase 1+ entram eventos de áudio: `audio:chunk`, `audio:start`, `audio:interrupt`, `audio:end`.
@@ -248,35 +244,24 @@ Pra Fase 1+ entram eventos de áudio: `audio:chunk`, `audio:start`, `audio:inter
 - `Orchestrator` (principal)
 - `IntentRouter` (ver seção 8)
 - `Session` (estado volátil da conversa atual)
-- `ModeManager` (gerencia modo ativo + transição)
 
 **Interface Python:**
 ```python
 class IOrchestrator(Protocol):
     async def handle_user_message(self, text: str, session_id: str) -> AetherResponse: ...
-    async def set_mode(self, mode_name: str) -> None: ...
-    def get_active_mode(self) -> ModeConfig: ...
 ```
-
-**ModeManager — transição entre modos:**
-
-Ao trocar de modo, o ModeManager:
-1. Notifica módulos relevantes (Cognition troca cliente, Identity troca prompt base)
-2. Persiste novo modo em `data/state.json`
-3. Emite evento `system:mode_changed` pro frontend
-4. **Ponte verbal (Fase 1+):** quando voz estiver ativa, Aether anuncia transição por áudio nativo antes do switch (ex: "Indo pro modo desenvolvimento.")
 
 ---
 
-### 6.3 Cognition (motor cognitivo bifocal)
+### 6.3 Cognition (motor cognitivo)
 
 **Responsabilidade:** falar com o LLM ativo. Montar prompt, parsear resposta, lidar com tool calling.
 
 **Sub-componentes:**
 
-- **`LLMClient`** (modo development) — wrapper SDK Anthropic
-- **`LiveAudioClient`** (modo default, Fase 1+) — gerenciador WebSocket com Gemini Live
-- **`PromptBuilder`** — adapta contexto pros dois formatos
+- **`LLMClient`** — wrapper SDK `google-genai` (Gemini 2.5 Flash, texto, Fase 0)
+- **`LiveAudioClient`** (Fase 1+) — gerenciador WebSocket com Gemini Live Audio
+- **`PromptBuilder`** — monta prompt completo (system + history + memory + tools)
 - **`ResponseParser`** — separa texto + tool_calls
 
 **Interface Python comum:**
@@ -301,12 +286,12 @@ class CognitionOutput:
     usage: TokenUsage | None
 ```
 
-**LLMClient (Claude) Fase 0:**
-- Modelo padrão modo development: `claude-opus-4-7`
-- Streaming via SSE
-- Tool use nativo do SDK
+**LLMClient (Gemini) Fase 0:**
+- Modelo padrão: `gemini-2.5-flash`
+- Streaming via `generate_content_stream` (SSE-like)
+- Tool use nativo do SDK `google-genai`
 
-**LiveAudioClient (Gemini) Fase 1+:**
+**LiveAudioClient (Gemini Live) Fase 1+:**
 - Modelo: `gemini-2.5-flash-native-audio` (ou equivalente atual)
 - WebSocket bidirecional persistente
 - Áudio raw PCM 16-bit, mono
@@ -347,27 +332,27 @@ class IMemory(Protocol):
 
 ### 6.5 Identity
 
-**Responsabilidade:** definir quem Aether é e formatar respostas (no modo development).
+**Responsabilidade:** definir quem Aether é e formatar respostas.
 
-**Em modo `default` (Gemini Live, Fase 1+):** identity injeta system prompt único no WebSocket inicial. Gemini gerencia o tom em tempo real.
+**Em texto (Fase 0):** identity é usada ativamente — detecta registro, formata respostas sem LLM, fornece templates pra confirmações de ação.
 
-**Em modo `development` (Claude, Fase 0):** identity é usada ativamente — detecta registro, formata respostas sem LLM, fornece templates pra confirmações de ação.
+**Em voz (Fase 1+):** identity injeta system prompt único no WebSocket inicial. Gemini Live gerencia o tom em tempo real.
 
 **Interface Python:**
 ```python
 class IIdentity(Protocol):
     def detect_register(self, input: str, ctx: SessionContext) -> Register: ...
-    def build_system_prompt(self, register: Register, mode: ModeConfig) -> str: ...
+    def build_system_prompt(self, register: Register) -> str: ...
     def format_action_confirmation(self, action: ActionResult, register: Register) -> str: ...
     def format_error(self, error: AetherError, register: Register) -> str: ...
 ```
 
 **Arquivos de prompt** (em `backend/identity/prompts/`):
-- `system_base.md` — persona Aether base (válida pros dois motores)
+- `system_base.md` — persona Aether base (válida pros dois canais)
 - `register_technical.md` — fragmento técnico
 - `register_casual.md` — fragmento casual
-- `gemini_live_addendum.md` — instruções específicas pro modo default (Fase 1+)
-- `claude_addendum.md` — instruções específicas pro Claude (uso de tools, etc)
+- `gemini_text_addendum.md` — instruções específicas pro canal texto Fase 0 (uso de tools, etc)
+- `gemini_live_addendum.md` — instruções específicas pro canal voz Fase 1+
 
 ---
 
@@ -420,9 +405,8 @@ class ISystemControl(Protocol):
 
 **Métricas-chave Fase 0:**
 - `intent.shortcut_hits` / `intent.classifier_hits` / `intent.main_llm_calls`
-- `llm.tokens.input` / `llm.tokens.output` (por motor: claude / gemini)
-- `llm.latency` (por motor)
-- `mode.switches` (quantas vezes trocou de modo, em qual direção)
+- `llm.tokens.input` / `llm.tokens.output`
+- `llm.latency`
 
 ---
 
@@ -444,117 +428,23 @@ interface ICliClient {
 
 **Comandos especiais (prefixo `:`)** — interceptados no frontend, viram eventos especiais ou ações locais:
 - `:help`, `:clear`, `:session`, `:exit` — locais
-- `:mode <name>` — envia `system:set_mode` pro backend
 - `:facts`, `:recall`, `:metrics`, `:audit recent` — envia queries especiais pro backend
 
 **Stack:** `socket.io-client`, `readline`, `chalk`. Sem framework.
 
 ---
 
-## 7. Sistema de Modos Bifocal
+## 7. Sistema de Modos (descartado)
 
-### Conceito
+> **Status:** descartado em 2026-05-26 junto com o motor cognitivo bifocal (ver §2 *Decisões descartadas*).
 
-Modos são **perfis nomeados que alteram múltiplos parâmetros simultaneamente**, incluindo o motor cognitivo ativo.
+O conceito original era trocar simultaneamente motor cognitivo, canal de interação e perfil de comportamento via modos nomeados (`development`/`default`). Como o motor agora é único (Gemini) e o canal evolui linearmente (texto Fase 0 → voz Fase 1+), o `ModeManager` perdeu razão de existir.
 
-### Fase 0 — Apenas modo `development`
+O que sobreviveu da ideia original:
+- **Registros tonais** (`technical`/`casual`) — continuam ativos em §3, ortogonais a canal/motor.
+- **Diferenciação Fase 0 (texto) vs Fase 1+ (voz)** — virou eixo de roadmap (§14), não eixo de configuração runtime.
 
-Modo `default` é definido no documento mas **não implementado** até a Fase 1.
-
-### Schema de modo (YAML)
-
-```yaml
-# config/modes/development.yaml
-name: development
-description: "Modo desenvolvimento — código, arquitetura, terminal"
-
-cognition:
-  engine: claude              # 'claude' | 'gemini'
-  model: claude-opus-4-7
-  classifier_model: claude-haiku-4-5
-  max_tokens_response: 8000
-  temperature: 0.3
-
-interface:
-  primary_transport: websocket_text     # WS texto puro
-  voice_enabled: false                  # Fase 0
-
-persona:
-  default_register: technical
-  allow_register_override: false
-
-memory:
-  episodes_window: 10
-  facts_categories: ["work", "projects", "technical"]
-
-system_control:
-  confirmation_required: []
-  shortcuts_enabled: true
-
-telemetry:
-  log_level: debug
-```
-
-```yaml
-# config/modes/default.yaml  (NÃO IMPLEMENTADO NA FASE 0)
-name: default
-description: "Modo ambiente — voz, comandos rápidos, baixa latência"
-
-cognition:
-  engine: gemini
-  model: gemini-2.5-flash-native-audio
-  voice_id: "..."
-
-interface:
-  primary_transport: websocket_audio    # WS bidirecional de áudio
-  voice_enabled: true
-  interrupt_enabled: true
-
-persona:
-  default_register: casual
-  allow_register_override: true         # Gemini decide via system prompt
-
-memory:
-  episodes_window: 5
-  facts_categories: ["all"]
-
-system_control:
-  confirmation_required:
-    - close_app
-    - close_window
-  shortcuts_enabled: true
-
-telemetry:
-  log_level: info
-```
-
-### Transição entre modos
-
-**Em Fase 0:** apenas modo `development` ativo, transições são triviais (não há outro modo pra ir).
-
-**Em Fase 1+:** trocar de modo significa:
-
-1. **Notificação verbal antes do switch** (se vindo de modo com voz ativa):
-   - "Indo pro modo desenvolvimento. Volto pelo terminal."
-2. Backend desconecta WebSocket do Gemini Live (se aplicável)
-3. Salva metadados de sessão
-4. Carrega config do novo modo
-5. Reconfigura todos os módulos
-6. Conecta novo motor cognitivo
-7. Emite `system:mode_changed` pro frontend
-8. Frontend ajusta UI (CLI texto vs modo voz)
-
-### Métodos de troca
-
-**Comando explícito:** `:mode development` ou `:mode default`
-
-**Linguagem natural** (Intent Router N2):
-- "entra em modo dev/desenvolvimento" → `development`
-- "modo ambiente/voz/casual" → `default`
-
-### Persistência
-
-Salvo em `data/state.json`. Aether inicia no último modo ativo.
+Pasta `config/modes/` e arquivo `data/state.json` (campo `active_mode`) saem do escopo. Eventos `system:set_mode` e `system:mode_changed` também — ver §12.
 
 ---
 
@@ -583,11 +473,10 @@ Input
   ↓ (se confidence < 0.85)
 ┌─────────────────────────────────────┐
 │ NÍVEL 3 — LLM classificador         │
-│ Haiku 4.5 (modelo barato)           │
+│ Modelo Gemini barato (a definir)    │
 └─────────────────────────────────────┘
   ↓
-Motor cognitivo principal do modo ativo
-(Claude ou Gemini)
+Motor cognitivo principal (Gemini)
 ```
 
 ### Nível 1 — Comandos especiais
@@ -614,17 +503,16 @@ class IntentRule(Protocol):
 | `open_url` | "abre <url-like>" | `system.open_url(<url>)` |
 | `list_windows` | "que janelas tão abertas" | `system.list_windows()` |
 | `switch_desktop` | "vai pra desktop N" | `system.switch_desktop(N)` |
-| `mode_switch` | "entra em modo X" | `orchestrator.set_mode(X)` |
 
 **Threshold:** confidence ≥ 0.85 → dispara direto. < 0.85 → escala pro Nível 3.
 
 ### Nível 3 — LLM classificador
 
-**Modelo:** Claude Haiku 4.5 (rápido, barato).
+**Modelo:** modelo Gemini barato (ex.: `gemini-2.5-flash-lite`), a definir no Slice 5.
 
-Mesma estrutura de prompt da v1 (retorna JSON com intent, confidence, params).
+Retorna JSON com intent, confidence, params.
 
-**Em modo `default` (Fase 1+):** Gemini gerencia roteamento internamente via tool calling — Nível 3 não é necessário porque Gemini já decide se chama tool ou responde por voz. Nível 2 ainda existe pra economizar latência em comandos óbvios.
+**Em voz (Fase 1+):** Gemini Live gerencia roteamento internamente via tool calling — Nível 3 não é necessário porque Gemini já decide se chama tool ou responde por voz. Nível 2 ainda existe pra economizar latência em comandos óbvios.
 
 ### Cache de classificação
 
@@ -634,7 +522,7 @@ LRU em memória, 100 entradas, TTL 1h. Mesma lógica da v1.
 
 ## 9. Fluxos Canônicos
 
-### Fluxo A — Atalho de sistema (Fase 0, modo development)
+### Fluxo A — Atalho de sistema (Fase 0, texto)
 
 ```
 [Belloti] digita "abre firefox" no terminal
@@ -662,19 +550,19 @@ ActionResult success
 ```
 **Custo:** 0 tokens. Latência ~150ms (rede WS local + ação).
 
-### Fluxo B — Conversa técnica com Claude (Fase 0)
+### Fluxo B — Conversa técnica via Gemini (Fase 0)
 
 ```
 [Belloti] "explica TypeORM vs Prisma"
    ↓ Socket.IO → Backend
 [IntentRouter N1, N2]: skip
-[IntentRouter N3 (Haiku)]: "conversation", confidence=0.92
+[IntentRouter N3 (Gemini Flash Lite)]: "conversation", confidence=0.92
    ↓
 [Identity.detect_register]: 'technical'
 [Memory] facts + episodes recentes + search "typeorm prisma"
-[Identity.build_system_prompt('technical', mode='development')]
+[Identity.build_system_prompt('technical')]
 [PromptBuilder] monta prompt completo + tools
-[LLMClient (Claude Opus 4.7)] complete()
+[LLMClient (Gemini 2.5 Flash)] generate_content_stream()
    ↓ (~5s streaming)
 [ResponseParser] text, sem tool_calls
 [Memory.record_episode(...)]
@@ -683,23 +571,23 @@ ActionResult success
    ↓
 [CLI TS] display com markdown→ANSI
 ```
-**Custo:** ~3-6k tokens Claude. Latência ~5s.
+**Custo:** ~3-6k tokens Gemini. Latência ~5s.
 
-### Fluxo C — Claude decide executar ações (tool use)
+### Fluxo C — LLM decide executar ações (tool use)
 
 ```
 "organiza minha tela pra trabalhar no projeto Folgas"
    ↓
 [IntentRouter] N1/N2 skip, N3 → 'conversation'
-[Identity] 'technical' (modo dev)
+[Identity] 'technical'
 [Memory] retrieves facts incluindo "projeto Folgas em ~/code/folgas"
 [PromptBuilder] inclui tools=[open_app, open_file, focus_window, switch_desktop, ...]
-[LLMClient] Claude responde:
+[LLMClient] Gemini responde:
    text: "Vou organizar — abrindo VS Code no repo, DBeaver e dois terminais."
    tool_calls: [open_app("code", path=...), open_app("dbeaver"), open_app("konsole"), open_app("konsole")]
    ↓
 [Orchestrator] executa cada tool_call via SystemControl
-   ↓ resultados voltam pro Claude
+   ↓ resultados voltam pro Gemini
 [LLMClient] segunda chamada com tool_results, stop_reason='end_turn'
    text final: "Pronto. Tela montada."
    ↓
@@ -708,7 +596,7 @@ ActionResult success
 ```
 **Custo:** ~8-12k tokens. Latência ~10s. Executa trabalho manual de 30s+.
 
-### Fluxo D — Modo default com Gemini Live (Fase 1+, REFERÊNCIA)
+### Fluxo D — Voz com Gemini Live (Fase 1+, REFERÊNCIA)
 
 ```
 [Belloti] fala "abre firefox" ao microfone
@@ -744,11 +632,6 @@ ActionResult success
 ├── .env
 ├── .env.example
 │
-├── config/
-│   └── modes/
-│       ├── development.yaml
-│       └── default.yaml        ← Fase 1+
-│
 ├── backend/                    ← PYTHON
 │   ├── pyproject.toml
 │   ├── README.md
@@ -765,7 +648,6 @@ ActionResult success
 │   │   │   ├── __init__.py
 │   │   │   ├── orchestrator.py
 │   │   │   ├── session.py
-│   │   │   ├── mode_manager.py
 │   │   │   └── intent_router/
 │   │   │       ├── __init__.py
 │   │   │       ├── level1_special.py
@@ -776,13 +658,12 @@ ActionResult success
 │   │   │           ├── open_app.py
 │   │   │           ├── close_app.py
 │   │   │           ├── windows.py
-│   │   │           ├── mode_switch.py
 │   │   │           └── url.py
 │   │   │
 │   │   ├── cognition/
 │   │   │   ├── __init__.py
 │   │   │   ├── base.py         ← ICognitiveEngine
-│   │   │   ├── llm_client.py   ← Claude (Fase 0)
+│   │   │   ├── llm_client.py   ← Gemini text (Fase 0)
 │   │   │   ├── live_audio_client.py  ← Gemini (Fase 1+)
 │   │   │   ├── prompt_builder.py
 │   │   │   ├── response_parser.py
@@ -805,7 +686,7 @@ ActionResult success
 │   │   │       ├── system_base.md
 │   │   │       ├── register_technical.md
 │   │   │       ├── register_casual.md
-│   │   │       ├── claude_addendum.md
+│   │   │       ├── gemini_text_addendum.md
 │   │   │       └── gemini_live_addendum.md
 │   │   │
 │   │   ├── system_control/
@@ -877,14 +758,13 @@ CREATE TABLE facts (
 CREATE INDEX idx_facts_category ON facts(category);
 ```
 
-### Tabela `episodes` (unificada entre motores cognitivos)
+### Tabela `episodes` (unificada entre canais)
 ```sql
 CREATE TABLE episodes (
   id TEXT PRIMARY KEY,
   session_id TEXT NOT NULL,
   timestamp INTEGER NOT NULL,
-  mode TEXT NOT NULL,                  -- 'default' | 'development'
-  cognitive_engine TEXT NOT NULL,      -- 'claude' | 'gemini'
+  cognitive_engine TEXT NOT NULL,      -- 'gemini' (forward-compat pra futuras adições)
   input_modality TEXT NOT NULL,        -- 'text' | 'voice'
   user_input TEXT NOT NULL,            -- texto puro OU transcrição de áudio
   aether_response TEXT NOT NULL,
@@ -896,7 +776,6 @@ CREATE TABLE episodes (
 
 CREATE INDEX idx_episodes_session ON episodes(session_id);
 CREATE INDEX idx_episodes_timestamp ON episodes(timestamp);
-CREATE INDEX idx_episodes_mode ON episodes(mode);
 
 CREATE VIRTUAL TABLE episodes_fts USING fts5(
   user_input, aether_response,
@@ -904,7 +783,7 @@ CREATE VIRTUAL TABLE episodes_fts USING fts5(
 );
 ```
 
-**Por que `cognitive_engine` e `input_modality` desde Fase 0:** garante que quando Fase 1 chegar, a busca "o que falei com Aether ontem" funcione independente de ter sido voz ou texto.
+**Por que `cognitive_engine` e `input_modality` desde Fase 0:** `input_modality` garante que quando Fase 1 chegar a busca "o que falei com Aether ontem" funcione independente de ter sido voz ou texto. `cognitive_engine` fica como forward-compat pra reintroduzir múltiplos motores no futuro sem migration.
 
 ### Tabela `audit_log`
 ```sql
@@ -915,9 +794,8 @@ CREATE TABLE audit_log (
   target TEXT,
   params_json TEXT,
   success INTEGER NOT NULL,
-  triggered_by TEXT NOT NULL,          -- 'rule_<name>' | 'claude_tool_use' | 'gemini_tool_use'
-  mode_at_time TEXT NOT NULL,
-  cognitive_engine_at_time TEXT,
+  triggered_by TEXT NOT NULL,          -- 'rule_<name>' | 'llm_tool_use'
+  cognitive_engine_at_time TEXT,       -- forward-compat
   duration_ms INTEGER
 );
 
@@ -941,9 +819,8 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 ### `data/state.json`
 ```json
 {
-  "active_mode": "development",
   "last_session_id": "...",
-  "last_updated": "2026-05-25T22:00:00Z"
+  "last_updated": "2026-05-26T00:00:00Z"
 }
 ```
 
@@ -962,7 +839,6 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 | Evento | Payload | Quando |
 |---|---|---|
 | `user:message` | `{text, sessionId?}` | Belloti digitou algo |
-| `system:set_mode` | `{mode}` | Comando `:mode <name>` |
 | `system:query` | `{type, params}` | `:facts`, `:recall`, `:metrics`, `:audit` |
 | `connection:start` | `{clientVersion}` | Handshake inicial |
 
@@ -973,7 +849,6 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 | `aether:response` | `{text, register, isStreaming?, chunkId?}` | Resposta pronta ou chunk |
 | `aether:status` | `{status: 'thinking' \| 'executing' \| 'idle'}` | Estados visuais |
 | `aether:action` | `{type, target, success, durationMs}` | Ação executada |
-| `system:mode_changed` | `{previous, current}` | Após troca de modo |
 | `system:error` | `{code, message, context?}` | Erro estruturado |
 | `system:query_result` | `{type, data}` | Resposta a `system:query` |
 
@@ -1009,10 +884,10 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 **Critério de aceitação:** você roda `bash scripts/dev.sh`, abre o frontend, digita "oi", e vê "Aether ouvindo" voltar via WebSocket.
 
-### Slice 1 — Cognition com Claude + Identity básica (Dias 5-7)
+### Slice 1 — Cognition com Gemini + Identity básica (Dias 5-7)
 
 **Inclui:**
-- `LLMClient` real chamando Claude Opus 4.7
+- `LLMClient` real chamando Gemini 2.5 Flash via `google-genai`
 - `Identity.build_system_prompt()` carregando markdown de `prompts/`
 - `PromptBuilder` montando estrutura básica
 - Orchestrator chama Cognition pra todo input
@@ -1028,7 +903,7 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 - Orchestrator processa tool_calls do Claude (loop tool_use até end_turn)
 - Audit log gravando cada ação
 
-**Critério:** "abre firefox" → Claude decide chamar `open_app`, sistema abre Firefox, Aether confirma. Tudo via LLM ainda (caro mas funcional).
+**Critério:** "abre firefox" → Gemini decide chamar `open_app`, sistema abre Firefox, Aether confirma. Tudo via LLM ainda.
 
 ### Slice 3 — Intent Router N1 + N2 (Dias 11-12)
 
@@ -1037,30 +912,28 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 - Backend: pattern matching com 7 regras
 - Cache LRU
 - "abre firefox" agora é instantâneo, zero tokens
-- (Pula N3 — fallback direto pro Claude principal)
+- (Pula N3 — fallback direto pro Gemini principal)
 
 **Critério:** comandos óbvios não tocam o LLM. Métricas mostram >50% de hits no N2.
 
-### Slice 4 — Memory completa + Modos (Dias 13-15)
+### Slice 4 — Memory completa (Dias 13-15)
 
 **Inclui:**
 - Tabela `facts` + interface + seed inicial
 - FTS5 pra search em episodes
 - Memory injetada no prompt builder corretamente
-- ModeManager (mesmo só com `development` na Fase 0)
-- Loader de YAML pra config de modos
-- Comandos `:facts`, `:recall <q>`, `:mode development`
+- Comandos `:facts`, `:recall <q>`
 
 **Critério:** Aether lembra dos fatos entre sessões. `:facts` mostra base de conhecimento.
 
 ### Slice 5 — Polish + N3 + Telemetry (Dias 16-18)
 
 **Inclui:**
-- Intent Router N3 com Haiku 4.5
+- Intent Router N3 com modelo Gemini barato (`gemini-2.5-flash-lite` ou equivalente)
 - Telemetry estruturada completa (audit, metrics, structlog)
 - Comandos `:metrics`, `:audit recent`
 - Tratamento robusto de erros em todos os módulos
-- Edge cases (Claude timeout, SQLite locked, frontend desconectou)
+- Edge cases (Gemini timeout, SQLite locked, frontend desconectou)
 - README de uso
 - Configuração inicial guiada (primeira execução)
 
@@ -1077,9 +950,8 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 - `LiveAudioClient` com WebSocket pro Gemini Live
 - Cliente de áudio no frontend (captura mic, reproduz speakers)
 - Frontend: indicador visual de captura + onda de áudio
-- Mode `default` ativado
-- Mode switching funcional com "ponte verbal"
-- Tool calling do Gemini chamando o mesmo SystemControl do Claude
+- Canal de voz ativado (mesmo motor cognitivo do texto, novo canal)
+- Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0
 
 ### Fase 2 — Câmera + Gestos (2-4 semanas)
 
@@ -1139,7 +1011,6 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 
 | Decisão | ADA V2 | Aether | Por quê |
 |---|---|---|---|
-| LLM código | Apenas Gemini | Claude bifocal | Claude é melhor pra raciocínio profundo de código |
 | Memória | JSON | SQLite | Escala, FTS, audit |
 | OS alvo | macOS + Windows | Fedora KDE | Plataforma do Belloti |
 | Auth facial | MediaPipe local | Não na Fase 0 | Não é prioridade pessoal |
@@ -1165,9 +1036,7 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 
 - **Aether** — o assistente; persona feminina jovem
 - **Belloti** — o usuário, dono do sistema
-- **Bifocal** — arquitetura com dois motores cognitivos trocáveis
-- **Motor cognitivo** — o LLM que processa input e gera resposta (Claude ou Gemini)
-- **Modo** — perfil nomeado de configuração (`default` / `development`)
+- **Motor cognitivo** — o LLM que processa input e gera resposta (Gemini na Fase 0; interface `ICognitiveEngine` aberta pra adições futuras)
 - **Registro** — modulação tonal da persona (technical / casual)
 - **Slice** — entrega vertical fina, atravessa todos os módulos com versão simples
 - **Walking Skeleton** — primeira versão end-to-end ainda mínima
@@ -1175,7 +1044,6 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 - **Tool calling / Tool use** — capacidade do LLM de chamar ações estruturadas
 - **Episode** — um turno de conversa completo (input + resposta + ações)
 - **Fact** — informação estável sobre o usuário (key-value categorizado)
-- **Ponte verbal** — anúncio por áudio antes de troca de modo (Fase 1+)
 - **ADA V2** — projeto de referência funcional (nazirlouis/ada_v2)
 - **Native Audio** — capacidade do Gemini de processar áudio sem etapas intermediárias
 - **Socket.IO** — biblioteca de comunicação bidirecional sobre WebSocket

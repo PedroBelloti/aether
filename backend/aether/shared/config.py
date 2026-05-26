@@ -30,9 +30,9 @@ class Settings(BaseSettings):
     backend_port: int = 8765
     log_level: LogLevel = "info"
 
-    # Chaves de LLM — opcionais na Fase 0 (necessárias a partir do Slice 1 / Fase 1).
-    anthropic_api_key: str | None = Field(default=None, repr=False)
+    # LLM (Gemini) — motor único. Opcional na Fase 0 (necessário a partir do Slice 1).
     google_api_key: str | None = Field(default=None, repr=False)
+    gemini_model: str = "gemini-2.5-flash"
 
 
 @lru_cache(maxsize=1)

@@ -6,7 +6,7 @@
 
 ## Contexto do projeto
 
-Aether é um assistente virtual local com persona feminina, rodando no Fedora KDE Plasma do Belloti. **Arquitetura bifocal**: Claude API (modo development) + Gemini Live Audio (modo default, Fase 1+). Inspirado em ADA V2 (github.com/nazirlouis/ada_v2).
+Aether é um assistente virtual local com persona feminina, rodando no Fedora KDE Plasma do Belloti. **Motor cognitivo único: Gemini** — texto (`gemini-2.5-flash`) na Fase 0, voz (Gemini Live Audio) na Fase 1+. Inspirado em ADA V2 (github.com/nazirlouis/ada_v2).
 
 **Stack:**
 - Backend: Python 3.11+ (FastAPI + Socket.IO)
@@ -71,14 +71,13 @@ Você (Claude Code) é a ferramenta principal de implementação. O Claude do ch
 
 ---
 
-## Sistema de Modos (importante)
+## Motor cognitivo único (importante)
 
-Existem dois modos:
+Aether usa **Gemini 2.5 Flash** como motor cognitivo único na Fase 0 (texto). Na Fase 1+, o canal de voz entra via **Gemini Live Audio** — mesma família LLM, novo canal.
 
-- **`development`** — Claude API + texto. **ATIVO NA FASE 0.**
-- **`default`** — Gemini Live Audio. **NÃO IMPLEMENTAR NA FASE 0.**
+A interface `ICognitiveEngine` (Protocol) fica preservada como porta de troca futura, mas **só existe uma implementação concreta** (`google-genai`).
 
-Os módulos do backend (especialmente Cognition) devem ser **desenhados** com suporte aos dois desde o início, mas **apenas o caminho do Claude** deve ser implementado na Fase 0. O caminho do Gemini fica como interface vazia ou stub.
+Sistema de modos (`development`/`default`/`ModeManager`) foi **descartado em 2026-05-26** junto com o bifocal Claude+Gemini original — ver ARCHITECTURE §2 *Decisões descartadas*.
 
 ---
 
@@ -86,7 +85,7 @@ Os módulos do backend (especialmente Cognition) devem ser **desenhados** com su
 
 - Mulher jovem, carismática
 - Dois registros: **technical** (formal, preciso) e **casual** (engraçado, irônico)
-- Identidade constante entre modos `default` e `development`. Motor cognitivo muda; persona é a mesma.
+- Identidade constante entre canais (texto Fase 0, voz Fase 1+). Motor cognitivo é único (Gemini); só o canal muda.
 - Detalhes em ARCHITECTURE seção 3
 - Prompts em `backend/aether/identity/prompts/`
 
@@ -117,7 +116,7 @@ Os módulos do backend (especialmente Cognition) devem ser **desenhados** com su
 
 ## O que NÃO fazer (travas de escopo)
 
-- ❌ **Não implementar `LiveAudioClient` (Gemini) nem nada de áudio enquanto Fase 0 não estiver 100% concluída e validada por Belloti.** A Fase 0 é texto puro com Claude.
+- ❌ **Não implementar `LiveAudioClient` (Gemini Live) nem nada de áudio enquanto Fase 0 não estiver 100% concluída e validada por Belloti.** A Fase 0 é texto puro via Gemini.
 - ❌ **Não criar arquivos fora da estrutura definida em ARCHITECTURE seção 10**
 - ❌ **Não adicionar libs novas sem justificar e perguntar a Belloti**
 - ❌ **Não usar ORM** (decisão fechada — pydantic + queries SQL diretas)
@@ -125,7 +124,7 @@ Os módulos do backend (especialmente Cognition) devem ser **desenhados** com su
 - ❌ **Não tocar em `data/`** (runtime, ignorado pelo git)
 - ❌ **Não commitar `.env`** (só `.env.example`)
 - ❌ **Não usar `print()`, `console.log` em código de produção** — use logger
-- ❌ **Não criar caminho do Gemini funcional na Fase 0** — apenas interfaces e stubs
+- ❌ **Não reintroduzir sistema de modos (descartado) ou SDK Anthropic/Claude** — motor é Gemini único via `google-genai`
 - ❌ **Não escrever testes de "todos os casos"** — testes Fase 0 são smoke tests de fluxos críticos
 
 ---
@@ -179,8 +178,7 @@ bash scripts/reset_db.sh
 |---|---|
 | Backend núcleo | Python 3.11+ |
 | Backend HTTP/WS | FastAPI + python-socketio + uvicorn |
-| Backend LLM Claude | `anthropic` SDK |
-| Backend LLM Gemini (Fase 1+) | `google-genai` SDK |
+| Backend LLM | `google-genai` SDK (Gemini 2.5 Flash texto Fase 0, Gemini Live Audio Fase 1+) |
 | Backend DB | SQLite (`sqlite3` ou `aiosqlite`) |
 | Backend validação | `pydantic` v2 |
 | Backend logs | `structlog` |

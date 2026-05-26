@@ -1,4 +1,7 @@
-"""Interface comum aos motores cognitivos (Claude no Slice 1, Gemini na Fase 1+).
+"""Interface comum ao motor cognitivo (Gemini text Fase 0; Gemini Live Fase 1+).
+
+`ICognitiveEngine` fica preservada como porta de troca futura para outros provedores,
+mas a única implementação concreta planejada é Gemini via `google-genai`.
 
 Os campos `Any` são stubs deliberados — tipagem concreta entra no slice que usa cada um:
 - `history` → Slice 1 define `Turn`
@@ -35,7 +38,7 @@ class CognitionOutput(BaseModel):
 
 
 class ICognitiveEngine(Protocol):
-    """Cliente de LLM (Claude SDK no dev, Gemini Live WS no default)."""
+    """Cliente de LLM (Gemini text Fase 0; Gemini Live WS Fase 1+)."""
 
     async def process(self, input_: CognitionInput) -> CognitionOutput: ...
 
