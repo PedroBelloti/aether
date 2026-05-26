@@ -1,6 +1,6 @@
 # PROJETO AETHER — Arquitetura Operacional
 
-> **Versão:** 2.0 (refatorado com referência ADA V2 + bifocal Gemini/Claude)
+> **Versão:** 1.0 (refatorado com referência ADA V2 + bifocal Gemini/Claude)
 > **Data:** 2026-05-25
 > **Status:** Aprovado, pronto pra implementação Fase 0
 > **Substitui:** v1.0 (que partia de TS no núcleo + Claude único)
