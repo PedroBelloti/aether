@@ -31,6 +31,12 @@ _HIGH = 0.95
 _MEDIUM = 0.88
 
 
+# Prefixo conversacional opcional antes do verbo: "agora abre firefox",
+# "então vai pra desktop 2". Não consome o verbo, só limpa o início da frase.
+# Ver memória [[feedback-belloti-ptbr-coloquial]].
+_CONV_PREFIX = r"(?:(?:agora|ent[ãa]o|depois)\s+)?"
+
+
 # Heurística: scheme http(s) ou um host.tld (TLD 2-6 letras), com caminho opcional.
 # Cobre "google.com", "https://x.dev", "example.co.uk/path" e rejeita "v3.0.1".
 _URL_LIKE_RE = re.compile(
@@ -43,10 +49,26 @@ def _looks_like_url(token: str) -> bool:
     return bool(_URL_LIKE_RE.match(token))
 
 
+# Frases compostas/qualificadas com set-operations sobre estado vivo ("todas as
+# janelas, menos as konsole") devem escalar pro LLM em vez de virar
+# OpenApp/CloseApp espúrios. Guard: alvo com vírgula, quantificador genérico,
+# ou mais de 3 tokens (heurística — "visual studio code" tem 3, mas "zen no
+# site do gemini" tem 5, e o segundo claramente não é nome de app).
+_COMPLEX_TARGET_RE = re.compile(r",|\bmenos\b|\bexceto\b|\btod[ao]s?\b|\btudo\b")
+_MAX_APP_NAME_TOKENS = 3
+
+
+def _is_complex_target(target: str) -> bool:
+    if _COMPLEX_TARGET_RE.search(target):
+        return True
+    return len(target.split()) > _MAX_APP_NAME_TOKENS
+
+
 # --- open_app -------------------------------------------------------------
 
 _OPEN_APP_RE = re.compile(
-    r"^(?:abre|abrir|abra|inicia|iniciar|inicie)"
+    rf"^{_CONV_PREFIX}"
+    r"(?:abre|abrir|abra|inicia|iniciar|inicie)"
     r"(?:\s+(?:o|a|os|as|um|uma))?"
     r"\s+(?P<target>.+?)$"
 )
@@ -65,6 +87,9 @@ class OpenAppRule:
         # Se o alvo parece URL, deixa pra OpenUrlRule disputar.
         if _looks_like_url(target):
             return None
+        # Alvo composto ("todos os apps", "firefox e chrome") escala pro LLM.
+        if _is_complex_target(target):
+            return None
         return MatchResult(
             rule_name=self.name,
             confidence=_HIGH,
@@ -79,7 +104,8 @@ class OpenAppRule:
 # --- close_app ------------------------------------------------------------
 
 _CLOSE_APP_RE = re.compile(
-    r"^(?:fecha|fechar|feche|encerra|encerrar|encerre|mata|matar|mate)"
+    rf"^{_CONV_PREFIX}"
+    r"(?:fecha|fechar|feche|encerra|encerrar|encerre|mata|matar|mate)"
     r"(?:\s+(?:o|a|os|as))?"
     r"\s+(?P<target>.+?)$"
 )
@@ -94,10 +120,15 @@ class CloseAppRule:
         m = _CLOSE_APP_RE.match(text)
         if not m:
             return None
+        target = m.group("target").strip()
+        # "feche todas as janelas, menos as konsole" tem set-operation sobre
+        # estado vivo — vira problema do LLM, não da regex.
+        if _is_complex_target(target):
+            return None
         return MatchResult(
             rule_name=self.name,
             confidence=_HIGH,
-            captured={"name": m.group("target").strip()},
+            captured={"name": target},
             normalized_text=text,
         )
 
@@ -108,7 +139,8 @@ class CloseAppRule:
 # --- open_url -------------------------------------------------------------
 
 _OPEN_URL_RE = re.compile(
-    r"^(?:abre|abrir|abra)"
+    rf"^{_CONV_PREFIX}"
+    r"(?:abre|abrir|abra)"
     r"(?:\s+(?:o|a))?"
     r"\s+(?P<target>\S+)$"
 )
@@ -142,8 +174,13 @@ class OpenUrlRule:
 
 # --- focus_window ---------------------------------------------------------
 
+# Verbo de focar: aceita `vai/vá/va` (sem ou com acento) + `pra/para/pro` ou
+# os síncopes `foca/focar/foque/alterna(r)`. Depois aceita filler opcional
+# `na/no/em janela do/da/de` (que NÃO entra no título) e/ou artigo simples.
 _FOCUS_WINDOW_RE = re.compile(
-    r"^(?:vai\s+pra|vai\s+para|vai\s+pro|foca|focar|foque|alterna\s+pra|alterna\s+para)"
+    rf"^{_CONV_PREFIX}"
+    r"(?:(?:vai|v[áa])\s+(?:pra|para|pro)|foca|focar|foque|alterna(?:r)?\s+(?:pra|para))"
+    r"(?:\s+(?:n[ao]|em)\s+janela\s+(?:do|da|de))?"
     r"(?:\s+(?:o|a|os|as|no|na))?"
     r"\s+(?P<target>.+?)$"
 )
@@ -177,7 +214,8 @@ class FocusWindowRule:
 # --- list_windows ---------------------------------------------------------
 
 _LIST_WINDOWS_RE = re.compile(
-    r"^(?:"
+    rf"^{_CONV_PREFIX}"
+    r"(?:"
     r"(?:que|quais)\s+(?:as\s+)?janelas(?:\s+(?:t[ãa]o|est[ãa]o))?(?:\s+abertas)?|"
     r"(?:lista|listar|liste|mostra|mostrar|mostre)(?:\s+(?:as\s+)?)?janelas(?:\s+abertas)?|"
     r"janelas\s+abertas"
@@ -207,9 +245,12 @@ class ListWindowsRule:
 # --- switch_desktop -------------------------------------------------------
 
 _SWITCH_DESKTOP_RE = re.compile(
-    r"^(?:"
-    r"(?:vai\s+(?:pra|para|pro)|troca\s+(?:pra|para)|trocar\s+(?:pra|para)|"
-    r"muda\s+(?:pra|para)|mudar\s+(?:pra|para)|alterna\s+(?:pra|para))"
+    rf"^{_CONV_PREFIX}"
+    r"(?:"
+    r"(?:(?:vai|v[áa])\s+(?:pra|para|pro)|"
+    r"troca\s+(?:pra|para)|trocar\s+(?:pra|para)|"
+    r"muda\s+(?:pra|para)|mudar\s+(?:pra|para)|"
+    r"alterna\s+(?:pra|para)|alternar\s+(?:pra|para))"
     r"\s+(?:o\s+)?desktop\s+(?P<n>\d+)"
     r"|"
     r"desktop\s+(?P<n2>\d+)"
