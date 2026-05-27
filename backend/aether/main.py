@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from aether.cognition.llm_client import LLMClient
 from aether.identity.persona import Persona
+from aether.intent_router import ALL_RULES, IntentRouter
 from aether.memory.memory import Memory
 from aether.memory.sqlite_store import SqliteStore
 from aether.orchestrator.orchestrator import Orchestrator
@@ -39,6 +40,7 @@ def _build_components(settings: Settings) -> tuple[SqliteStore, Orchestrator]:
     sessions = SessionManager()
     sys_control = LinuxSystemControl()
     audit = AuditLogger(store)
+    intent_router = IntentRouter(ALL_RULES)
     orchestrator = Orchestrator(
         identity=persona,
         cognition=llm,
@@ -46,6 +48,7 @@ def _build_components(settings: Settings) -> tuple[SqliteStore, Orchestrator]:
         sessions=sessions,
         system_control=sys_control,
         audit_logger=audit,
+        intent_router=intent_router,
     )
     return store, orchestrator
 

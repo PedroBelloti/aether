@@ -1,9 +1,10 @@
-// Interceptador de comandos com prefixo `:`.
+// Interceptador de comandos com prefixo `:` (Intent Router N1 — local, sem rede).
 //
-// Slice 0: só comandos locais (:help, :clear, :exit). Os comandos que dependem
-// do backend (:mode, :facts, :recall, :metrics, :audit) ficam stubados —
-// ARCHITECTURE seção 6.8 + 12 define o protocolo, mas o backend só implementa
-// a partir dos slices 4-5.
+// Comandos puramente de UI (:help, :clear, :exit) são consumidos aqui sem
+// tocar o backend. Os stubs de slices futuros (:facts, :recall, :metrics,
+// :audit) seguem listados pra orientar o usuário — backend habilita nos
+// slices 4-5. Tudo que não bate em `:` é repassado intacto pro backend, que
+// roda o Intent Router N2 (pattern matching) e, em miss, escala pro Gemini.
 
 import { formatCommand } from 'cli/ansi';
 import type { IFormatter } from 'cli/formatter';
@@ -22,7 +23,6 @@ const HELP_LINES: readonly HelpLine[] = [
   { cmd: ':help', desc: 'mostra esta ajuda' },
   { cmd: ':clear', desc: 'limpa a tela' },
   { cmd: ':exit', desc: 'encerra a sessão' },
-  { cmd: ':mode <name>', desc: '(Slice 4+) troca de modo' },
   { cmd: ':facts', desc: '(Slice 4+) lista fatos memorizados' },
   { cmd: ':recall <query>', desc: '(Slice 4+) busca em episódios' },
   { cmd: ':metrics', desc: '(Slice 5+) métricas da sessão' },
@@ -55,13 +55,12 @@ export function handleSpecial(line: string, formatter: IFormatter): SpecialResul
     case 'exit':
       return { kind: 'exit' };
 
-    case 'mode':
     case 'facts':
     case 'recall':
     case 'metrics':
     case 'audit':
       formatter.displaySystem(
-        `:${command} ainda não está disponível na Fase 0 (Slice 0). Veja :help.`,
+        `:${command} ainda não está disponível nesta fase. Veja :help.`,
       );
       return { kind: 'consumed' };
 
