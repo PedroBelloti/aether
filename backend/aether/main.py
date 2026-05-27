@@ -25,7 +25,7 @@ from aether.system_control import LinuxSystemControl
 from aether.telemetry import AuditLogger, get_logger, setup_logging
 
 
-def _build_components(settings: Settings) -> tuple[SqliteStore, Orchestrator]:
+def _build_components(settings: Settings) -> tuple[SqliteStore, Memory, Orchestrator]:
     """Constrói módulos sincronamente (sem IO ainda; o connect vem no lifespan)."""
     if not settings.google_api_key:
         raise ConfigError(
@@ -50,7 +50,7 @@ def _build_components(settings: Settings) -> tuple[SqliteStore, Orchestrator]:
         audit_logger=audit,
         intent_router=intent_router,
     )
-    return store, orchestrator
+    return store, memory, orchestrator
 
 
 def main() -> None:
@@ -66,17 +66,19 @@ def main() -> None:
         model=settings.gemini_model,
     )
 
-    store, orchestrator = _build_components(settings)
+    store, memory, orchestrator = _build_components(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await store.connect()
+        # Seed inicial só insere se a tabela `facts` estiver vazia (idempotente).
+        await memory.ensure_seed()
         try:
             yield
         finally:
             await store.disconnect()
 
-    app = build_asgi_app(orchestrator, lifespan=lifespan)
+    app = build_asgi_app(orchestrator, memory, lifespan=lifespan)
 
     # `log_config=None` deixa o structlog cuidar dos logs sem o uvicorn reconfigurar.
     uvicorn.run(

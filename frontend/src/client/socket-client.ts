@@ -9,13 +9,18 @@ import {
   AetherResponseSchema,
   AetherStatusSchema,
   SystemErrorSchema,
+  SystemQueryResultSchema,
+  SystemQuerySchema,
   UserMessageSchema,
 } from 'shared/schemas';
+import type { QueryType, SystemQueryResult } from 'shared/types';
 
 export interface SocketClientConfig {
   host: string;
   port: number;
 }
+
+const DEFAULT_QUERY_TIMEOUT_MS = 5_000;
 
 export class SocketClient implements IClient {
   private readonly url: string;
@@ -83,6 +88,59 @@ export class SocketClient implements IClient {
     }
     const payload = UserMessageSchema.parse({ text });
     this.socket.emit('user:message', payload);
+  }
+
+  sendSystemQuery(
+    type: QueryType,
+    params: Record<string, string> = {},
+    timeoutMs: number = DEFAULT_QUERY_TIMEOUT_MS,
+  ): Promise<SystemQueryResult> {
+    if (!this.socket?.connected) {
+      return Promise.reject(new Error('socket desconectado'));
+    }
+    const socket = this.socket;
+    const payload = SystemQuerySchema.parse({ type, params });
+
+    return new Promise<SystemQueryResult>((resolve, reject) => {
+      // Listener-per-call: o REPL atual chama serial, então não há overlap.
+      // Filtramos por `type` no envelope pra ignorar resultados de outro tipo
+      // caso o backend emita em paralelo no futuro.
+      const onResult = (data: unknown): void => {
+        const parsed = SystemQueryResultSchema.safeParse(data);
+        if (!parsed.success) {
+          return; // payload corrompido — segue esperando o real
+        }
+        if (parsed.data.type !== type) {
+          return; // resultado de outra query — ignora
+        }
+        cleanup();
+        resolve(parsed.data);
+      };
+      const onError = (data: unknown): void => {
+        const parsed = SystemErrorSchema.safeParse(data);
+        cleanup();
+        reject(
+          new Error(
+            parsed.success
+              ? `${parsed.data.code}: ${parsed.data.message}`
+              : 'erro de payload no system:error',
+          ),
+        );
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`timeout aguardando system:query_result (${timeoutMs}ms)`));
+      }, timeoutMs);
+      const cleanup = (): void => {
+        clearTimeout(timer);
+        socket.off('system:query_result', onResult);
+        socket.off('system:error', onError);
+      };
+
+      socket.on('system:query_result', onResult);
+      socket.on('system:error', onError);
+      socket.emit('system:query', payload);
+    });
   }
 
   isConnected(): boolean {

@@ -1,4 +1,4 @@
-"""Interface da Memory. Implementação concreta de episodes entra no Slice 1; facts no Slice 4."""
+"""Interface da Memory. Episodes vivos desde Slice 1; facts e FTS5 no Slice 4."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ class IMemory(Protocol):
     async def set_fact(self, key: str, value: str, category: str) -> None: ...
 
     async def remove_fact(self, key: str) -> None: ...
+
+    async def ensure_seed(self) -> None: ...
 
     # Episodes
     async def record_episode(self, episode: Episode) -> None: ...

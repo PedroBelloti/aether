@@ -60,6 +60,17 @@ class UserMessage(_FrozenModel):
     session_id: str | None = None
 
 
+class SystemQuery(_FrozenModel):
+    """Pedido de leitura da memória (evento `system:query`).
+
+    Disparado por `:facts` (sem params) e `:recall <q>` (params={"query": ...,
+    "limit": ?}). Slice 5 estende pra `:metrics` e `:audit`.
+    """
+
+    type: Literal["facts", "recall"]
+    params: dict[str, str] = Field(default_factory=dict)
+
+
 # --------------------------------------------------------------------------
 # Payloads Backend → Frontend
 # --------------------------------------------------------------------------
@@ -91,3 +102,15 @@ class SystemError(_FrozenModel):
 
     code: str
     message: str
+
+
+class SystemQueryResult(_FrozenModel):
+    """Resposta de leitura da memória (evento `system:query_result`).
+
+    `data` é uma lista de dicts cuja shape depende de `type`:
+    - "facts" -> [{key, value, category, updated_at}, ...]
+    - "recall" -> [{id, timestamp, user_input, aether_response, snippet}, ...]
+    """
+
+    type: str
+    data: list[dict[str, object]]

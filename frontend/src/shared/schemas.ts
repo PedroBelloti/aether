@@ -30,3 +30,36 @@ export const SystemErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
 });
+
+// `:facts` (sem params) e `:recall <q>` (params={query, limit?}) viajam por
+// system:query. A resposta vem em system:query_result com a mesma `type` no
+// envelope — `data` é uma lista de dicts cuja shape depende do tipo da query.
+
+export const SystemQuerySchema = z.object({
+  type: z.enum(['facts', 'recall']),
+  params: z.record(z.string(), z.string()).default({}),
+});
+
+export const SystemQueryResultSchema = z.object({
+  type: z.string(),
+  data: z.array(z.record(z.string(), z.unknown())),
+});
+
+// Schemas dos items em `data` quando `type` é 'facts' / 'recall'. Servem
+// pra que o CLI valide antes de exibir — o backend pode mudar o shape
+// e o frontend reclama em vez de imprimir lixo.
+
+export const FactItemSchema = z.object({
+  key: z.string(),
+  value: z.string(),
+  category: z.string(),
+  updated_at: z.number(),
+});
+
+export const RecallItemSchema = z.object({
+  id: z.string(),
+  timestamp: z.number(),
+  user_input: z.string(),
+  aether_response: z.string(),
+  snippet: z.string().nullable(),
+});

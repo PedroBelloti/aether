@@ -192,12 +192,16 @@ class Orchestrator:
         started_at_ms: int,
         on_status_change: Callable[[str], Awaitable[None]] | None,
     ) -> AetherResponse:
-        system_prompt = self._identity.build_system_prompt(register)
+        # Carrega os facts pra injetar no system prompt. Custo é uma SELECT
+        # única no SQLite — poucos facts (<50 esperado em Fase 0).
+        facts = await self._memory.get_facts()
+        system_prompt = self._identity.build_system_prompt(register, facts=facts)
         history_before = session.get_history()
 
         tools = AetherTools(
             system_control=self._system_control,
             audit_logger=self._audit_logger,
+            memory=self._memory,
             on_status_change=on_status_change,
             cognitive_engine=self._engine_name,
         )
@@ -210,6 +214,8 @@ class Orchestrator:
             tools.focus_window,
             tools.close_window,
             tools.switch_desktop,
+            tools.remember_fact,
+            tools.forget_fact,
         ]
 
         cog_input = CognitionInput(

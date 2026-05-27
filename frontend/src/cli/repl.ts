@@ -24,7 +24,14 @@ export class Repl {
     this.rl = rl;
 
     return new Promise((resolve) => {
-      rl.on('line', (line) => this.onLine(line.trim()));
+      rl.on('line', (line) => {
+        // handleSpecial pode emitir system:query e aguardar resposta; deixamos
+        // a Promise rolar em background, fazendo cleanup do prompt no fim.
+        this.onLine(line.trim()).catch((err: Error) => {
+          this.formatter.displaySystem(`erro inesperado: ${err.message}`);
+          this.rl?.prompt();
+        });
+      });
       rl.on('close', () => {
         this.formatter.displaySystem('encerrando.');
         resolve();
@@ -41,13 +48,16 @@ export class Repl {
     this.rl?.close();
   }
 
-  private onLine(line: string): void {
+  private async onLine(line: string): Promise<void> {
     if (line.length === 0) {
       this.rl?.prompt();
       return;
     }
 
-    const result = handleSpecial(line, this.formatter);
+    const result = await handleSpecial(line, {
+      formatter: this.formatter,
+      client: this.client,
+    });
 
     switch (result.kind) {
       case 'exit':

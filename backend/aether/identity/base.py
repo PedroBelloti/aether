@@ -1,12 +1,14 @@
-"""Interface da Identity. Implementação concreta entra no Slice 1.
+"""Interface da Identity.
 
 A persona é única entre modos; muda só o registro tonal (technical / casual).
+Slice 4 adiciona injeção de facts no system prompt (`build_system_prompt`).
 """
 
 from __future__ import annotations
 
 from typing import Protocol
 
+from aether.memory.models import Fact
 from aether.shared.types import Register
 
 
@@ -15,7 +17,9 @@ class IIdentity(Protocol):
 
     def detect_register(self, text: str) -> Register: ...
 
-    def build_system_prompt(self, register: Register) -> str: ...
+    def build_system_prompt(
+        self, register: Register, facts: list[Fact] | None = None
+    ) -> str: ...
 
     def format_action_confirmation(self, summary: str, register: Register) -> str: ...
 

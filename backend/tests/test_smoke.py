@@ -18,6 +18,7 @@ import pytest
 import socketio
 import uvicorn
 
+from aether.memory.models import Episode, Fact
 from aether.server import build_asgi_app
 from aether.shared.types import AetherResponse
 
@@ -38,8 +39,33 @@ class FakeOrchestrator:
         return AetherResponse(text=f"{self._response_text}: {text}", register_="technical")
 
 
+class FakeMemory:
+    """IMemory stub — retorna listas vazias; suficiente pros smoke tests do server."""
+
+    async def get_facts(self, categories: list[str] | None = None) -> list[Fact]:
+        return []
+
+    async def set_fact(self, key: str, value: str, category: str) -> None:
+        return None
+
+    async def remove_fact(self, key: str) -> None:
+        return None
+
+    async def ensure_seed(self) -> None:
+        return None
+
+    async def record_episode(self, episode: Episode) -> None:
+        return None
+
+    async def get_recent_episodes(self, n: int) -> list[Episode]:
+        return []
+
+    async def search_episodes(self, query: str, limit: int) -> list[Episode]:
+        return []
+
+
 def test_app_builds() -> None:
-    app = build_asgi_app(FakeOrchestrator())
+    app = build_asgi_app(FakeOrchestrator(), FakeMemory())
     assert app is not None
 
 
@@ -61,7 +87,7 @@ async def _run_server(app: Any, host: str, port: int) -> uvicorn.Server:
 
 
 async def test_health_endpoint() -> None:
-    app = build_asgi_app(FakeOrchestrator())
+    app = build_asgi_app(FakeOrchestrator(), FakeMemory())
     host, port = "127.0.0.1", 8771
     server = await _run_server(app, host, port)
     try:
@@ -76,7 +102,7 @@ async def test_health_endpoint() -> None:
 
 
 async def test_socketio_user_message_roundtrip() -> None:
-    app = build_asgi_app(FakeOrchestrator(response_text="pong"))
+    app = build_asgi_app(FakeOrchestrator(response_text="pong"), FakeMemory())
     host, port = "127.0.0.1", 8772
     server = await _run_server(app, host, port)
 
@@ -108,7 +134,7 @@ async def test_socketio_user_message_roundtrip() -> None:
 
 @pytest.mark.parametrize("bad_payload", [{}, {"text": ""}, {"foo": "bar"}])
 async def test_socketio_invalid_payload_returns_error(bad_payload: dict[str, Any]) -> None:
-    app = build_asgi_app(FakeOrchestrator())
+    app = build_asgi_app(FakeOrchestrator(), FakeMemory())
     host, port = "127.0.0.1", 8773
     server = await _run_server(app, host, port)
 

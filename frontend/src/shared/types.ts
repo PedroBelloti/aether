@@ -5,9 +5,13 @@ import type { z } from 'zod';
 import type {
   AetherResponseSchema,
   AetherStatusSchema,
+  FactItemSchema,
+  RecallItemSchema,
   RegisterSchema,
   StatusKindSchema,
   SystemErrorSchema,
+  SystemQueryResultSchema,
+  SystemQuerySchema,
   UserMessageSchema,
 } from 'shared/schemas';
 
@@ -18,3 +22,8 @@ export type UserMessage = z.infer<typeof UserMessageSchema>;
 export type AetherResponse = z.infer<typeof AetherResponseSchema>;
 export type AetherStatus = z.infer<typeof AetherStatusSchema>;
 export type SystemError = z.infer<typeof SystemErrorSchema>;
+export type SystemQuery = z.infer<typeof SystemQuerySchema>;
+export type SystemQueryResult = z.infer<typeof SystemQueryResultSchema>;
+export type QueryType = SystemQuery['type'];
+export type FactItem = z.infer<typeof FactItemSchema>;
+export type RecallItem = z.infer<typeof RecallItemSchema>;

@@ -1,7 +1,13 @@
 // Contrato do cliente Socket.IO: callbacks injetados pelo entry point.
 // Mantém o cliente desacoplado da camada de display.
 
-import type { AetherResponse, AetherStatus, SystemError } from 'shared/types';
+import type {
+  AetherResponse,
+  AetherStatus,
+  QueryType,
+  SystemError,
+  SystemQueryResult,
+} from 'shared/types';
 
 export interface IClientHandlers {
   onConnected: () => void;
@@ -18,4 +24,12 @@ export interface IClient {
   disconnect(): void;
   sendUserMessage(text: string): void;
   isConnected(): boolean;
+  // Pedido síncrono de leitura da memória (`:facts`, `:recall <q>`). Resolve
+  // com o payload validado; rejeita por timeout, desconexão, system:error
+  // explícito do backend, ou validação zod falhando.
+  sendSystemQuery(
+    type: QueryType,
+    params?: Record<string, string>,
+    timeoutMs?: number,
+  ): Promise<SystemQueryResult>;
 }

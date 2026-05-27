@@ -19,7 +19,12 @@ class Fact(BaseModel):
 
 
 class Episode(BaseModel):
-    """Turno completo de conversa (input + resposta + metadados). Append-only."""
+    """Turno completo de conversa (input + resposta + metadados). Append-only.
+
+    `snippet` é preenchido por `search_episodes` (FTS5 com markers ANSI) e fica
+    `None` em leituras normais (`get_recent_episodes`). Não é persistido — é
+    rendering derivado da query.
+    """
 
     id: str
     session_id: str
@@ -31,3 +36,4 @@ class Episode(BaseModel):
     intent_type: str | None = None
     tokens_used: int | None = None
     latency_ms: int | None = None
+    snippet: str | None = None
