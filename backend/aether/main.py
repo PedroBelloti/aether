@@ -20,7 +20,8 @@ from aether.orchestrator.session import SessionManager
 from aether.server import build_asgi_app
 from aether.shared.config import Settings, get_settings
 from aether.shared.errors import ConfigError
-from aether.telemetry import get_logger, setup_logging
+from aether.system_control import LinuxSystemControl
+from aether.telemetry import AuditLogger, get_logger, setup_logging
 
 
 def _build_components(settings: Settings) -> tuple[SqliteStore, Orchestrator]:
@@ -36,11 +37,15 @@ def _build_components(settings: Settings) -> tuple[SqliteStore, Orchestrator]:
     persona = Persona()
     llm = LLMClient(api_key=settings.google_api_key, model=settings.gemini_model)
     sessions = SessionManager()
+    sys_control = LinuxSystemControl()
+    audit = AuditLogger(store)
     orchestrator = Orchestrator(
         identity=persona,
         cognition=llm,
         memory=memory,
         sessions=sessions,
+        system_control=sys_control,
+        audit_logger=audit,
     )
     return store, orchestrator
 

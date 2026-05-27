@@ -47,12 +47,25 @@ def register_handlers(sio: socketio.AsyncServer, orchestrator: IOrchestrator) ->
             await sio.emit("system:error", error.to_wire(), to=sid)
             return
 
+        from typing import cast
+
+        from aether.shared.types import StatusKind
+
         logger.debug("user_message_received", sid=sid, text_len=len(msg.text))
         await sio.emit("aether:status", AetherStatus(status="thinking").to_wire(), to=sid)
 
+        async def on_status_change(status_str: str) -> None:
+            await sio.emit(
+                "aether:status",
+                AetherStatus(status=cast(StatusKind, status_str)).to_wire(),
+                to=sid,
+            )
+
         session_id = msg.session_id or f"{_DEFAULT_SESSION_PREFIX}{sid}"
         try:
-            response = await orchestrator.handle_user_message(msg.text, session_id)
+            response = await orchestrator.handle_user_message(
+                msg.text, session_id, on_status_change=on_status_change
+            )
         except AetherError as exc:
             logger.error("orchestrator_error", sid=sid, code=exc.code, error=str(exc))
             error = SystemError(code=exc.code, message=str(exc))

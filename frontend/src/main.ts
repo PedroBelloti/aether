@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { SocketClient } from 'client/socket-client';
 import type { IClientHandlers } from 'client/types';
+import { showCosmicBanner } from 'cli/ansi';
 import { ConsoleFormatter } from 'cli/formatter';
 import { Repl } from 'cli/repl';
 
@@ -44,6 +45,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  process.stdout.write(showCosmicBanner());
   formatter.displaySystem('Digite uma mensagem ou :help. :exit pra sair.');
 
   const repl = new Repl(client, formatter);

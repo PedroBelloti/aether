@@ -12,9 +12,16 @@ from aether.shared.types import TokenUsage
 
 
 def parse_response(response: genai_types.GenerateContentResponse) -> CognitionOutput:
+    tool_calls = []
+    if response.function_calls:
+        for fc in response.function_calls:
+            # Converte os argumentos (que são structs) para dicionário
+            args = dict(fc.args) if fc.args else {}
+            tool_calls.append({"name": fc.name, "args": args})
+
     return CognitionOutput(
         text=response.text,
-        tool_calls=[],
+        tool_calls=tool_calls,
         usage=_parse_usage(response.usage_metadata),
     )
 

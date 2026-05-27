@@ -10,6 +10,7 @@ Usa um `FakeOrchestrator` pra não depender da Gemini API nos testes. Garante qu
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -27,7 +28,12 @@ class FakeOrchestrator:
     def __init__(self, response_text: str = "ok") -> None:
         self._response_text = response_text
 
-    async def handle_user_message(self, text: str, session_id: str) -> AetherResponse:
+    async def handle_user_message(
+        self,
+        text: str,
+        session_id: str,
+        on_status_change: Callable[[str], Awaitable[None]] | None = None,
+    ) -> AetherResponse:
         # Eco simples — o teste assegura que o backend chegou até aqui.
         return AetherResponse(text=f"{self._response_text}: {text}", register_="technical")
 

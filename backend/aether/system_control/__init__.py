@@ -7,11 +7,13 @@ from aether.system_control.base import (
     WindowInfo,
     WindowQuery,
 )
+from aether.system_control.linux import LinuxSystemControl
 
 __all__ = [
     "ActionResult",
     "AppInfo",
     "ISystemControl",
+    "LinuxSystemControl",
     "WindowInfo",
     "WindowQuery",
 ]

@@ -42,7 +42,10 @@ class LLMClient:
         if input_.text is None:
             raise LLMClientError("CognitionInput.text é obrigatório no canal texto (Fase 0).")
         contents = build_contents(input_.text, input_.history)
-        config = types.GenerateContentConfig(system_instruction=input_.system_prompt)
+        config = types.GenerateContentConfig(
+            system_instruction=input_.system_prompt,
+            tools=input_.available_tools if input_.available_tools else None,
+        )
         try:
             response = await self._client.aio.models.generate_content(
                 model=self._model,

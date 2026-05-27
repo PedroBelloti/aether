@@ -1,6 +1,6 @@
 // Camada de display do REPL. Sem lógica de negócio: só escreve no stdout.
 
-import { aetherLabel, errorTag, hint, statusDim } from 'cli/ansi';
+import { aetherLabel, aetherText, errorTag, hint, statusDim } from 'cli/ansi';
 import type { AetherResponse, AetherStatus, SystemError } from 'shared/types';
 
 export interface IFormatter {
@@ -12,7 +12,7 @@ export interface IFormatter {
 
 export class ConsoleFormatter implements IFormatter {
   display(response: AetherResponse): void {
-    process.stdout.write(`${aetherLabel()}: ${response.text}\n`);
+    process.stdout.write(`${aetherLabel()}: ${aetherText(response.text)}\n`);
   }
 
   showStatus(status: AetherStatus): void {

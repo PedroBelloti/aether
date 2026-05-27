@@ -5,6 +5,7 @@
 // ARCHITECTURE seção 6.8 + 12 define o protocolo, mas o backend só implementa
 // a partir dos slices 4-5.
 
+import { formatCommand } from 'cli/ansi';
 import type { IFormatter } from 'cli/formatter';
 
 export type SpecialResult =
@@ -12,15 +13,20 @@ export type SpecialResult =
   | { kind: 'exit' }
   | { kind: 'unhandled' };
 
-const HELP_LINES: readonly string[] = [
-  ':help               mostra esta ajuda',
-  ':clear              limpa a tela',
-  ':exit               encerra a sessão',
-  ':mode <name>        (Slice 4+) troca de modo',
-  ':facts              (Slice 4+) lista fatos memorizados',
-  ':recall <query>     (Slice 4+) busca em episódios',
-  ':metrics            (Slice 5+) métricas da sessão',
-  ':audit recent       (Slice 5+) últimas ações executadas',
+interface HelpLine {
+  readonly cmd: string;
+  readonly desc: string;
+}
+
+const HELP_LINES: readonly HelpLine[] = [
+  { cmd: ':help', desc: 'mostra esta ajuda' },
+  { cmd: ':clear', desc: 'limpa a tela' },
+  { cmd: ':exit', desc: 'encerra a sessão' },
+  { cmd: ':mode <name>', desc: '(Slice 4+) troca de modo' },
+  { cmd: ':facts', desc: '(Slice 4+) lista fatos memorizados' },
+  { cmd: ':recall <query>', desc: '(Slice 4+) busca em episódios' },
+  { cmd: ':metrics', desc: '(Slice 5+) métricas da sessão' },
+  { cmd: ':audit recent', desc: '(Slice 5+) últimas ações executadas' },
 ];
 
 /**
@@ -36,7 +42,9 @@ export function handleSpecial(line: string, formatter: IFormatter): SpecialResul
 
   switch (command) {
     case 'help':
-      for (const entry of HELP_LINES) formatter.displaySystem(entry);
+      for (const entry of HELP_LINES) {
+        formatter.displaySystem(formatCommand(entry.cmd, entry.desc));
+      }
       return { kind: 'consumed' };
 
     case 'clear':

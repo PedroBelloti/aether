@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 
 from aether.cognition.base import CognitionInput, ICognitiveEngine
+from aether.cognition.tools import AetherTools
 from aether.identity.base import IIdentity
 from aether.memory.base import IMemory
 from aether.memory.models import Episode
 from aether.orchestrator.session import SessionManager
 from aether.shared.errors import AetherError
 from aether.shared.types import AetherResponse
+from aether.system_control import ISystemControl
 from aether.telemetry import get_logger
+from aether.telemetry.audit import AuditLogger
 
 logger = get_logger(__name__)
 
@@ -26,8 +30,7 @@ class OrchestratorError(AetherError):
 class Orchestrator:
     """Recebe input do servidor, coordena módulos, retorna resposta da Aether.
 
-    Slice 1: fluxo direto — sem Intent Router (Slice 3), sem facts no prompt (Slice 4),
-    sem tool use (Slice 2). Apenas detect_register → build_prompt → cognition → record.
+    Slice 2: orquestra tool use do Gemini integrando com SystemControl e AuditLogger.
     """
 
     def __init__(
@@ -36,6 +39,8 @@ class Orchestrator:
         cognition: ICognitiveEngine,
         memory: IMemory,
         sessions: SessionManager,
+        system_control: ISystemControl,
+        audit_logger: AuditLogger,
         *,
         cognitive_engine_name: str = "gemini",
     ) -> None:
@@ -43,19 +48,45 @@ class Orchestrator:
         self._cognition = cognition
         self._memory = memory
         self._sessions = sessions
+        self._system_control = system_control
+        self._audit_logger = audit_logger
         self._engine_name = cognitive_engine_name
 
-    async def handle_user_message(self, text: str, session_id: str) -> AetherResponse:
+    async def handle_user_message(
+        self,
+        text: str,
+        session_id: str,
+        on_status_change: Callable[[str], Awaitable[None]] | None = None,
+    ) -> AetherResponse:
         started_at_ms = _now_ms()
         session = self._sessions.get_or_create(session_id)
         register = self._identity.detect_register(text)
         system_prompt = self._identity.build_system_prompt(register)
         history_before = session.get_history()
 
+        # Configura as ferramentas de sistema para o Gemini
+        tools = AetherTools(
+            system_control=self._system_control,
+            audit_logger=self._audit_logger,
+            on_status_change=on_status_change,
+            cognitive_engine=self._engine_name,
+        )
+        available_tools = [
+            tools.open_app,
+            tools.close_app,
+            tools.open_url,
+            tools.open_file,
+            tools.list_windows,
+            tools.focus_window,
+            tools.close_window,
+            tools.switch_desktop,
+        ]
+
         cog_input = CognitionInput(
             text=text,
             system_prompt=system_prompt,
             history=history_before,
+            available_tools=available_tools,
         )
         cog_output = await self._cognition.process(cog_input)
         response_text = cog_output.text or ""
