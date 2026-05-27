@@ -8,9 +8,11 @@ fluxo Gemini com tool calling do Slice 2 sem nenhuma alteração.
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 
 from aether.cognition.base import CognitionInput, ICognitiveEngine
@@ -208,7 +210,10 @@ class Orchestrator:
         # Carrega os facts pra injetar no system prompt. Custo é uma SELECT
         # única no SQLite — poucos facts (<50 esperado em Fase 0).
         facts = await self._memory.get_facts()
-        system_prompt = self._identity.build_system_prompt(register, facts=facts)
+        runtime_context = _build_runtime_context()
+        system_prompt = self._identity.build_system_prompt(
+            register, facts=facts, runtime_context=runtime_context
+        )
         history_before = session.get_history()
 
         tools = AetherTools(
@@ -361,3 +366,35 @@ async def _set_status(
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
+
+
+# Mapeamentos PT-BR pra não depender de locale do sistema (que pode não estar
+# instalado no Fedora minimal ou estar em outro idioma).
+_WEEKDAYS_PT = (
+    "Segunda-feira", "Terça-feira", "Quarta-feira",
+    "Quinta-feira", "Sexta-feira", "Sábado", "Domingo",
+)
+_MONTHS_PT = (
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+)
+
+
+def _build_runtime_context() -> dict[str, str]:
+    """Monta o bloco vivo de contexto que vai pro system prompt do Gemini.
+
+    Inclui horário formatado em PT-BR, OS e servidor de display. Capturado
+    em cada turno cognitivo — barato (zero IO) e fresco.
+    """
+    now = datetime.now()
+    when = (
+        f"{_WEEKDAYS_PT[now.weekday()]}, "
+        f"{now.day} de {_MONTHS_PT[now.month - 1]} de {now.year}, "
+        f"{now.strftime('%H:%M')}"
+    )
+    display = os.environ.get("XDG_SESSION_TYPE") or "desconhecido"
+    return {
+        "Horário Local": when,
+        "Sistema Operacional": "Fedora KDE Plasma",
+        "Servidor de Display": display,
+    }

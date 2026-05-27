@@ -18,7 +18,10 @@ class IIdentity(Protocol):
     def detect_register(self, text: str) -> Register: ...
 
     def build_system_prompt(
-        self, register: Register, facts: list[Fact] | None = None
+        self,
+        register: Register,
+        facts: list[Fact] | None = None,
+        runtime_context: dict[str, str] | None = None,
     ) -> str: ...
 
     def format_action_confirmation(self, summary: str, register: Register) -> str: ...

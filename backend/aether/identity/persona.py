@@ -27,22 +27,27 @@ class Persona:
         return detect_register(text)
 
     def build_system_prompt(
-        self, register: Register, facts: list[Fact] | None = None
+        self,
+        register: Register,
+        facts: list[Fact] | None = None,
+        runtime_context: dict[str, str] | None = None,
     ) -> str:
-        """Concatena base + fragmento de registro + addendum + bloco de facts.
+        """Concatena base + fragmento de registro + addendum + facts + runtime.
 
-        `facts` vem do `memory.get_facts()` quando o Orchestrator escala pra
-        Cognition. Quando vazio/None o bloco fica omitido — sessão sem memória
-        produz exatamente o prompt pré-Slice 4 (backwards compatible).
+        `facts` (Slice 4) e `runtime_context` (patch pós-Slice 5) são opcionais
+        — sem nenhum, o prompt é equivalente ao pré-Slice 4. `runtime_context`
+        é a injeção dinâmica de data/hora/SO que dá ao Gemini consciência
+        temporal sem custar tool calling.
         """
         sections = [
             self._system_base,
             self._register_technical if register == "technical" else self._register_casual,
             self._channel_addendum,
         ]
-        facts_block = _format_facts_block(facts) if facts else ""
-        if facts_block:
-            sections.append(facts_block)
+        if facts:
+            sections.append(_format_facts_block(facts))
+        if runtime_context:
+            sections.append(_format_runtime_block(runtime_context))
         return "\n\n".join(sections)
 
     def format_action_confirmation(self, summary: str, register: Register) -> str:
@@ -64,6 +69,26 @@ def _format_facts_block(facts: list[Fact]) -> str:
         lines.append(f"### {category}")
         for fact in sorted(by_category[category], key=lambda x: x.key):
             lines.append(f"- {fact.key}: {fact.value}")
+    return "\n".join(lines)
+
+
+def _format_runtime_block(ctx: dict[str, str]) -> str:
+    """Renderiza o contexto vivo (hora, SO, display) com hint pro modelo.
+
+    Vai por último no prompt — é a info mais "fresca" e dá ao Gemini base
+    pra responder perguntas tipo 'que horas são?', 'bom dia?', 'que dia é
+    hoje?' sem precisar chamar tools nem inventar.
+    """
+    lines = ["## Contexto de Execução Atual (Live System Data)"]
+    for key, value in ctx.items():
+        lines.append(f"- **{key}**: {value}")
+    lines.append("")
+    lines.append(
+        "Use esses valores como verdade pra qualquer referência temporal "
+        "('hoje', 'amanhã', 'agora', saudações de bom dia/boa noite) ou "
+        "perguntas diretas tipo 'que horas são?'. Não chame tools pra isso, "
+        "responda direto a partir do bloco acima."
+    )
     return "\n".join(lines)
 
 
