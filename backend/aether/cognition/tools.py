@@ -1,12 +1,61 @@
-"""Mapeamento de ferramentas do sistema operacional (KDE Plasma) e memória de
-longo prazo (facts) para Function Calling no Gemini."""
+"""Mapeamento de ferramentas do sistema operacional (KDE Plasma), memória de
+longo prazo (facts) e leituras de ambiente (rede, hardware, clima) para
+Function Calling no Gemini."""
 
 import time
 from collections.abc import Awaitable, Callable
 
+import httpx
+
 from aether.memory.base import IMemory
 from aether.system_control.base import ISystemControl, WindowQuery
 from aether.telemetry.audit import AuditLogger
+
+# Open-Meteo APIs (sem chave, free tier).
+_OPEN_METEO_GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
+_OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast"
+_OPEN_METEO_TIMEOUT = 5.0
+
+
+async def _fetch_weather(city: str) -> str:
+    """Encadeia Geocoding → Forecast no Open-Meteo. Boundary contra RequestError
+    fica no caller (get_weather) pra atribuir success=False na auditoria."""
+    async with httpx.AsyncClient(timeout=_OPEN_METEO_TIMEOUT) as client:
+        # 1. Geocoding: cidade → lat/lon
+        geo_resp = await client.get(
+            _OPEN_METEO_GEOCODING,
+            params={"name": city, "count": 1, "language": "pt", "format": "json"},
+        )
+        geo_resp.raise_for_status()
+        geo_data = geo_resp.json()
+        results = geo_data.get("results") or []
+        if not results:
+            return f"Não consegui localizar geograficamente a cidade '{city}'."
+        loc = results[0]
+        lat = loc["latitude"]
+        lon = loc["longitude"]
+        nice_name = loc.get("name", city)
+        country = loc.get("country", "")
+
+        # 2. Forecast: lat/lon → tempo atual
+        weather_resp = await client.get(
+            _OPEN_METEO_FORECAST,
+            params={
+                "latitude": lat,
+                "longitude": lon,
+                "current_weather": "true",
+                "timezone": "auto",
+            },
+        )
+        weather_resp.raise_for_status()
+        weather_data = weather_resp.json()
+        cw = weather_data.get("current_weather") or {}
+        if not cw:
+            return f"Open-Meteo respondeu sem 'current_weather' pra {nice_name}."
+        temp = cw.get("temperature")
+        wind = cw.get("windspeed")
+        place = f"{nice_name}{', ' + country if country else ''}"
+        return f"{place}: {temp}°C, vento {wind} km/h."
 
 
 class AetherTools:
@@ -320,6 +369,147 @@ class AetherTools:
         )
         await self._set_status("thinking")
         return summary
+
+    # --- Ambient Awareness (v0.7.0) ------------------------------------
+
+    async def open_terminal_at(self, path: str) -> str:
+        """Open a new terminal (Konsole) already positioned at the given directory.
+
+        Use this when Belloti asks to work on a project, open a coding session,
+        or navigate to a folder for commands. Combine with a `user_<project>_path`
+        fact (via `remember_fact`) to dispatch from short names — e.g. if there's
+        a fact "main_project_path=~/code/aether", on "abre terminal no projeto
+        principal" call open_terminal_at("~/code/aether").
+
+        Args:
+            path: directory path (absolute or starting with `~`). Tilde is
+                  expanded server-side.
+        """
+        if not path.strip():
+            return "Erro: 'path' não pode ser vazio."
+        clean_path = path.strip()
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        res = await self._system_control.open_terminal_at(clean_path)
+        duration = int(time.time() * 1000) - started
+
+        await self._audit_logger.record_audit(
+            action_type="open_terminal",
+            success=res.success,
+            triggered_by="llm_tool_use",
+            target=clean_path,
+            params={"path": clean_path},
+            cognitive_engine=self._engine,
+            duration_ms=duration,
+        )
+        await self._set_status("thinking")
+        return res.summary
+
+    async def check_network(self) -> str:
+        """Check whether the host has internet connectivity right now.
+
+        Use when Belloti asks something like "estou online?", "internet caiu?",
+        or before suggesting an action that depends on the network. The probe is
+        a 1s TCP handshake to 8.8.8.8:53 — cheap and doesn't hit any third-party.
+        """
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        status = await self._system_control.check_network_status()
+        duration = int(time.time() * 1000) - started
+
+        await self._audit_logger.record_audit(
+            action_type="check_network",
+            success=status.online,
+            triggered_by="llm_tool_use",
+            target="net_probe",
+            cognitive_engine=self._engine,
+            duration_ms=duration,
+        )
+        await self._set_status("thinking")
+        if status.online:
+            return f"Online (latência {status.latency_ms} ms até 8.8.8.8:53)."
+        return "Offline — nenhum DNS público respondeu em 1s."
+
+    async def get_system_status(self) -> str:
+        """Read live host metrics: battery (laptops), memory %, load average.
+
+        Use when Belloti asks "como está a máquina?", "qual a bateria?", "tá
+        pesado aqui?" ou pra decidir se vale abrir um app pesado. Não chame em
+        loop — uma leitura por consulta.
+        """
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        battery = await self._system_control.get_battery_status()
+        resources = await self._system_control.get_system_resources()
+        duration = int(time.time() * 1000) - started
+
+        await self._audit_logger.record_audit(
+            action_type="get_system_status",
+            success=True,
+            triggered_by="llm_tool_use",
+            target="host",
+            cognitive_engine=self._engine,
+            duration_ms=duration,
+        )
+        await self._set_status("thinking")
+
+        parts: list[str] = []
+        if battery is not None:
+            charge_state = "carregando" if battery.charging else "na bateria"
+            parts.append(f"Bateria: {battery.percent}% ({charge_state})")
+        else:
+            parts.append("Bateria: sem bateria (desktop fixo)")
+        parts.append(f"Memória: {resources.mem_percent}%")
+        parts.append(f"Load 1m: {resources.load_avg_1min}")
+        return " | ".join(parts)
+
+    async def get_weather(self, city: str = "") -> str:
+        """Fetch the current weather for a city via Open-Meteo (no API key).
+
+        If `city` is empty, tries to read the fact `user_city` (categoria
+        'profile' ou 'preference') gravado por remember_fact. Se também não
+        existir, devolve uma instrução pro usuário gravar a cidade primeiro.
+
+        Args:
+            city: nome da cidade. Vazio = lê do fact user_city.
+        """
+        resolved = city.strip()
+        if not resolved:
+            resolved = await self._lookup_user_city()
+        if not resolved:
+            return (
+                "Não sei sua cidade ainda. Me diga (ex: 'em São Paulo') ou peça pra "
+                "eu gravar: 'lembra que minha cidade é Curitiba'."
+            )
+
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        try:
+            summary = await _fetch_weather(resolved)
+            success = True
+        except (httpx.RequestError, httpx.HTTPStatusError, ValueError, KeyError) as exc:
+            summary = f"Belloti, não consegui consultar o clima de '{resolved}': {exc}"
+            success = False
+        duration = int(time.time() * 1000) - started
+
+        await self._audit_logger.record_audit(
+            action_type="get_weather",
+            success=success,
+            triggered_by="llm_tool_use",
+            target=resolved,
+            params={"city": resolved},
+            cognitive_engine=self._engine,
+            duration_ms=duration,
+        )
+        await self._set_status("thinking")
+        return summary
+
+    async def _lookup_user_city(self) -> str:
+        facts = await self._memory.get_facts()
+        for f in facts:
+            if f.key == "user_city":
+                return f.value.strip()
+        return ""
 
     async def _set_status(self, status: str) -> None:
         if self._on_status_change:

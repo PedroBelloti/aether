@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from aether.cognition.base import CognitionInput, ICognitiveEngine
+from aether.cognition.llm_client import LLMClientTimeout
 from aether.cognition.tools import AetherTools
 from aether.identity.base import IIdentity
 from aether.intent_router import (
@@ -234,6 +235,11 @@ class Orchestrator:
             tools.switch_desktop,
             tools.remember_fact,
             tools.forget_fact,
+            # Ambient Awareness (v0.7.0)
+            tools.open_terminal_at,
+            tools.check_network,
+            tools.get_system_status,
+            tools.get_weather,
         ]
 
         cog_input = CognitionInput(
@@ -242,7 +248,20 @@ class Orchestrator:
             history=history_before,
             available_tools=available_tools,
         )
-        cog_output = await self._cognition.process(cog_input)
+        try:
+            cog_output = await self._cognition.process(cog_input)
+        except LLMClientTimeout:
+            # Captura cirúrgica antes do AetherError generico no server: o
+            # timeout do Gemini quase sempre é queda de rede. Respondemos local
+            # apontando os atalhos disponíveis sem chamar o LLM de novo.
+            return await self._handle_network_offline(
+                text=text,
+                session=session,
+                session_id=session_id,
+                register=register,
+                started_at_ms=started_at_ms,
+                on_status_change=on_status_change,
+            )
         response_text = cog_output.text or ""
 
         session.add_turn("user", text)
@@ -293,6 +312,52 @@ class Orchestrator:
             latency_ms=latency_ms,
             tokens_used=tokens_used,
             via="cognition",
+        )
+        return AetherResponse(text=response_text, register_=register)
+
+    async def _handle_network_offline(
+        self,
+        *,
+        text: str,
+        session: Session,
+        session_id: str,
+        register: Register,
+        started_at_ms: int,
+        on_status_change: Callable[[str], Awaitable[None]] | None,
+    ) -> AetherResponse:
+        """Resposta local quando Gemini estourou timeout (provável queda de rede).
+
+        Não rechama o LLM — só usa o Identity pra montar mensagem amigável,
+        persiste o episode com tokens_used=0 e increment de uma métrica
+        dedicada pra observabilidade.
+        """
+        await _set_status(on_status_change, "idle")
+        await self._metrics_logger.increment("intent.llm_timeout")
+        response_text = self._identity.format_network_offline(register)
+
+        session.add_turn("user", text)
+        session.add_turn("model", response_text)
+
+        latency_ms = _now_ms() - started_at_ms
+        episode = Episode(
+            id=str(uuid.uuid4()),
+            session_id=session_id,
+            timestamp=_now_ms(),
+            cognitive_engine=self._engine_name,
+            input_modality="text",
+            user_input=text,
+            aether_response=response_text,
+            tokens_used=0,
+            latency_ms=latency_ms,
+        )
+        await self._memory.record_episode(episode)
+
+        logger.warning(
+            "turn_handled_offline",
+            session_id=session_id,
+            register=register,
+            latency_ms=latency_ms,
+            via="network_offline",
         )
         return AetherResponse(text=response_text, register_=register)
 

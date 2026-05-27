@@ -6,11 +6,15 @@ import asyncio
 import os
 import re
 import tempfile
+import time
 from typing import TYPE_CHECKING
 
 from aether.system_control.base import (
     ActionResult,
     AppInfo,
+    BatteryStatus,
+    NetworkStatus,
+    SystemResources,
     WindowInfo,
 )
 
@@ -54,6 +58,17 @@ QDBUS_BIN = "/usr/bin/qdbus-qt6"
 XDG_OPEN_BIN = "/usr/bin/xdg-open"
 PKILL_BIN = "/usr/bin/pkill"
 FLATPAK_BIN = "/usr/bin/flatpak"
+KONSOLE_BIN = "/usr/bin/konsole"
+
+# Ambient Awareness (v0.7.0): leitura de estado vivo do host
+_BATTERY_BASES = ("/sys/class/power_supply/BAT0", "/sys/class/power_supply/BAT1")
+_LOADAVG_PATH = "/proc/loadavg"
+_MEMINFO_PATH = "/proc/meminfo"
+# DNS do Google na 53/TCP — open_connection no DNS é mais leve que ICMP e
+# não precisa de privilégio. Timeout de 1s é generoso pra rede saudável.
+_NET_PROBE_HOST = "8.8.8.8"
+_NET_PROBE_PORT = 53
+_NET_PROBE_TIMEOUT = 1.0
 
 
 class LinuxSystemControl:
@@ -388,6 +403,113 @@ class LinuxSystemControl:
                 summary=f"Falha ao abrir URL '{url}': {e}",
                 error=str(e),
             )
+
+    # --- Ambient Awareness (v0.7.0) ------------------------------------
+
+    async def open_terminal_at(self, path: str) -> ActionResult:
+        try:
+            expanded = os.path.expanduser(path)  # noqa: ASYNC240
+            if not os.path.isdir(expanded):  # noqa: ASYNC240
+                return ActionResult(
+                    success=False,
+                    summary=f"Diretório '{path}' não encontrado ou não é um diretório.",
+                    error="dir_not_found",
+                )
+            import shutil
+
+            konsole = shutil.which("konsole") or KONSOLE_BIN
+            await asyncio.create_subprocess_exec(
+                konsole,
+                "--workdir",
+                expanded,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return ActionResult(
+                success=True,
+                summary=f"Konsole aberto em '{expanded}'.",
+            )
+        except Exception as exc:
+            return ActionResult(
+                success=False,
+                summary=f"Falha ao abrir terminal em '{path}': {exc}",
+                error=str(exc),
+            )
+
+    async def check_network_status(self) -> NetworkStatus:
+        """Probe rápido: TCP 8.8.8.8:53 com timeout 1s.
+
+        Fecha o transport imediatamente após o handshake feliz pra não vazar
+        file descriptors no event loop. Em qualquer falha (timeout, OSError),
+        retorna offline com latency_ms=None.
+        """
+        started = time.perf_counter()
+        try:
+            _, writer = await asyncio.wait_for(
+                asyncio.open_connection(_NET_PROBE_HOST, _NET_PROBE_PORT),
+                timeout=_NET_PROBE_TIMEOUT,
+            )
+        except (TimeoutError, OSError):
+            return NetworkStatus(online=False, latency_ms=None)
+
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        # Cleanup imediato — o probe foi só pro handshake.
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:  # noqa: S110 - peer pode ter dropado; fd já foi liberado
+            pass
+        return NetworkStatus(online=True, latency_ms=latency_ms)
+
+    async def get_battery_status(self) -> BatteryStatus | None:
+        """Lê `/sys/class/power_supply/BAT{0,1}`. Retorna None em desktops fixos."""
+        for base in _BATTERY_BASES:
+            capacity_path = f"{base}/capacity"
+            if not os.path.exists(capacity_path):  # noqa: ASYNC240
+                continue
+            try:
+                with open(capacity_path, encoding="utf-8") as f:  # noqa: ASYNC230
+                    capacity = int(f.read().strip())
+                status_path = f"{base}/status"
+                raw_status = "Unknown"
+                if os.path.exists(status_path):  # noqa: ASYNC240
+                    with open(status_path, encoding="utf-8") as f:  # noqa: ASYNC230
+                        raw_status = f.read().strip()
+                # "Charging" ou "Full" → carregando; "Discharging"/"Not charging" → não.
+                charging = raw_status.lower() in ("charging", "full")
+                return BatteryStatus(percent=capacity, charging=charging)
+            except (OSError, ValueError):
+                continue
+        return None
+
+    async def get_system_resources(self) -> SystemResources:
+        """Snapshot de mem% (`/proc/meminfo`) e load avg 1min (`/proc/loadavg`)."""
+        # /proc é virtual: leitura instantânea, sem disco real.
+        with open(_LOADAVG_PATH, encoding="utf-8") as f:  # noqa: ASYNC230
+            loadavg_text = f.read()
+        load_avg_1min = float(loadavg_text.split()[0])
+
+        mem_total_kb = 0
+        mem_available_kb = 0
+        with open(_MEMINFO_PATH, encoding="utf-8") as f:  # noqa: ASYNC230
+            for line in f:
+                parts = line.split()
+                if line.startswith("MemTotal:"):
+                    mem_total_kb = int(parts[1])
+                elif line.startswith("MemAvailable:"):
+                    mem_available_kb = int(parts[1])
+
+        mem_percent = (
+            0.0 if mem_total_kb == 0
+            else round(100.0 * (1.0 - mem_available_kb / mem_total_kb), 1)
+        )
+        return SystemResources(
+            mem_percent=mem_percent,
+            load_avg_1min=load_avg_1min,
+        )
+
+    # --- Helpers internos ----------------------------------------------
 
     async def _close_window_by_id(self, win_id: str, win_title: str) -> ActionResult:
         """Helper para fechar uma janela injetando um script JavaScript temporário no KWin."""

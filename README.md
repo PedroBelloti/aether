@@ -2,7 +2,7 @@
 
 Assistente virtual local com persona feminina pra Fedora KDE Plasma. Texto via CLI no Slice atual, voz (Gemini Live) na Fase 1+.
 
-> **Status:** Fase 0 / Slice 5 concluído. Intent Router de 3 níveis (N1 local + N2 regex + N3 LLM classifier), memória persistente entre sessões (facts + FTS5 em episodes), telemetria estruturada (audit + metrics), tudo single-engine Gemini.
+> **Status:** Fase 0 + bundle v0.7.0 (Ambient Awareness). Intent Router de 3 níveis (N1 local + N2 regex + N3 LLM classifier), memória persistente (facts + FTS5), telemetria estruturada, contexto temporal injetado no prompt, e o Gemini agora tem 4 tools de leitura do ambiente: terminal posicionado, ping de rede, status de hardware/bateria, clima via Open-Meteo. Tudo single-engine Gemini.
 
 Documentação:
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — fonte da verdade da arquitetura (17 seções)
@@ -58,6 +58,10 @@ Conversa normal:
 - `agora va para o desktop 2` → atalho instantâneo via N2 (PT-BR coloquial coberto)
 - `quero um app pra notas` → N3 (Gemini Flash Lite) classifica como `open_app` se confidence ≥ 0.7
 - `explica REST` → escala pro Gemini full com tools + facts no system prompt
+- `que horas são?` → responde direto do bloco "Contexto de Execução Atual" no prompt (zero tool calling)
+- `como tá o tempo?` → Gemini chama `get_weather` com fact `user_city` resolvido automaticamente
+- `tá pesado aqui?` / `qual a bateria?` → `get_system_status` lê `/sys` e `/proc`
+- `abre terminal no projeto aether` (com fact `aether_path=~/code/aether`) → `open_terminal_at(...)` posiciona o Konsole
 
 ## Arquitetura em uma frase
 
@@ -92,8 +96,10 @@ CLI TS (readline)  ──Socket.IO──▶  FastAPI + Socket.IO
 - [x] **Slice 3 — Intent Router N1 + N2** — 6 regras de pattern matching + LRU cache + dispatch direto no SystemControl com zero tokens
 - [x] **Slice 4 — Memory completa** — `facts` + `episodes_fts` (FTS5) + seed de profile + `remember_fact`/`forget_fact` no Gemini + facts no system prompt + `:facts`/`:recall <q>` no CLI
 - [x] **Slice 5 — Polish + N3 + Telemetry** — Intent Router N3 (Gemini Flash Lite via JSON estruturado) + tabela `metrics` (counter/timing/summary) + `audit.fetch_recent()` + `:metrics`/`:audit recent` + timeout Gemini configurável + emit defensivo no Socket.IO + install.sh guiado
+- [x] **v0.6.1 — Patch contexto temporal** — bloco "Contexto de Execução Atual" no system prompt com horário PT-BR + OS + display server; Gemini responde tempo sem tool calling
+- [x] **v0.7.0 — Ambient Awareness** — migration 004; 4 tools novas (`open_terminal_at`, `check_network`, `get_system_status`, `get_weather`); `_handle_network_offline` intercepta `LLMClientTimeout` e responde local; SystemControl lê `/sys/class/power_supply/BAT*`, `/proc/loadavg`, `/proc/meminfo`, socket TCP DNS
 
-Fase 0 fechada. Fases seguintes (voz, câmera, web agent) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
+Fase 0 + Ambient Awareness fechados. Fases seguintes (voz, câmera, web agent) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
 
 ## Troubleshooting
 

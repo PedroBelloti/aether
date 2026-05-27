@@ -6,7 +6,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from aether.identity.register_detector import detect_register
-from aether.identity.responses import format_action_confirmation, format_error
+from aether.identity.responses import (
+    format_action_confirmation,
+    format_error,
+    format_network_offline,
+)
 from aether.memory.models import Fact
 from aether.shared.errors import ConfigError
 from aether.shared.types import Register
@@ -55,6 +59,9 @@ class Persona:
 
     def format_error(self, message: str, register: Register) -> str:
         return format_error(message, register)
+
+    def format_network_offline(self, register: Register) -> str:
+        return format_network_offline(register)
 
 
 def _format_facts_block(facts: list[Fact]) -> str:
