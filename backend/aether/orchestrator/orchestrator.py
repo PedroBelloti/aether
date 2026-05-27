@@ -67,6 +67,7 @@ class Orchestrator:
         metrics_logger: MetricsLogger,
         *,
         cognitive_engine_name: str = "gemini",
+        tomtom_api_key: str | None = None,
     ) -> None:
         self._identity = identity
         self._cognition = cognition
@@ -77,6 +78,7 @@ class Orchestrator:
         self._intent_router = intent_router
         self._metrics_logger = metrics_logger
         self._engine_name = cognitive_engine_name
+        self._tomtom_api_key = tomtom_api_key
 
     async def handle_user_message(
         self,
@@ -223,6 +225,7 @@ class Orchestrator:
             memory=self._memory,
             on_status_change=on_status_change,
             cognitive_engine=self._engine_name,
+            tomtom_api_key=self._tomtom_api_key,
         )
         available_tools = [
             tools.open_app,
@@ -240,6 +243,8 @@ class Orchestrator:
             tools.check_network,
             tools.get_system_status,
             tools.get_weather,
+            tools.show_traffic_map,
+            tools.get_traffic_info,
         ]
 
         cog_input = CognitionInput(

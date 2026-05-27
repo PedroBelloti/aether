@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # Confidence mínima pra N3 disparar atalho sem escalar pro full Flash.
     gemini_classifier_threshold: float = 0.7
 
+    # TomTom Traffic API — opcional. Habilita a tool `get_traffic_info`.
+    # Free tier 2500 req/dia em https://developer.tomtom.com (sem cartão).
+    # Sem chave, a tool devolve mensagem amigável pedindo configuração.
+    tomtom_api_key: str | None = Field(default=None, repr=False)
+
     # Runtime dir (banco SQLite, logs). Default: $PROJECT_ROOT/data.
     data_dir: Path = _PROJECT_ROOT / "data"
 

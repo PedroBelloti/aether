@@ -4,6 +4,7 @@ Function Calling no Gemini."""
 
 import time
 from collections.abc import Awaitable, Callable
+from urllib.parse import quote_plus
 
 import httpx
 
@@ -15,6 +16,20 @@ from aether.telemetry.audit import AuditLogger
 _OPEN_METEO_GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
 _OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast"
 _OPEN_METEO_TIMEOUT = 5.0
+
+# TomTom — geocoding + routing com tráfego real-time. Exige chave free
+# (developer.tomtom.com, 2500 req/dia). Sem chave, get_traffic_info devolve
+# mensagem amigável sem nem tentar HTTP.
+_TOMTOM_GEOCODING = "https://api.tomtom.com/search/2/geocode/{query}.json"
+_TOMTOM_ROUTING = (
+    "https://api.tomtom.com/routing/1/calculateRoute/"
+    "{origin_lat},{origin_lon}:{dest_lat},{dest_lon}/json"
+)
+_TOMTOM_TIMEOUT = 6.0
+# Razão travelTimeInSeconds / noTrafficTravelTimeInSeconds — limiares
+# empíricos. Refinar quando tivermos dados reais de Curitiba/SP.
+_TRAFFIC_LIGHT_RATIO = 1.10
+_TRAFFIC_HEAVY_RATIO = 1.30
 
 
 async def _fetch_weather(city: str) -> str:
@@ -58,6 +73,102 @@ async def _fetch_weather(city: str) -> str:
         return f"{place}: {temp}°C, vento {wind} km/h."
 
 
+def _classify_traffic(traffic_seconds: int, free_flow_seconds: int) -> str:
+    """Razão travelTime/noTraffic → leve/médio/pesado."""
+    if free_flow_seconds <= 0:
+        return "indefinido"
+    ratio = traffic_seconds / free_flow_seconds
+    if ratio <= _TRAFFIC_LIGHT_RATIO:
+        return "leve"
+    if ratio <= _TRAFFIC_HEAVY_RATIO:
+        return "médio"
+    return "pesado"
+
+
+async def _tomtom_geocode(
+    client: httpx.AsyncClient,
+    api_key: str,
+    query: str,
+    *,
+    near: tuple[float, float] | None = None,
+) -> tuple[float, float, str]:
+    """Geocoda `query` via TomTom Search/2/geocode. Retorna (lat, lon, nome_amigável).
+
+    Se `near=(lat, lon)` for passado, biaseia resultados pra proximidade desse ponto
+    (evita "Centro de Curitiba" virar "Rolim de Moura/RO"). `countrySet=BR` restringe
+    ao Brasil — Aether é local-first, sem caso de uso multinacional na Fase 0.
+    """
+    url = _TOMTOM_GEOCODING.format(query=quote_plus(query))
+    params: dict[str, str | int | float] = {
+        "key": api_key,
+        "limit": 1,
+        "countrySet": "BR",
+    }
+    if near is not None:
+        params["lat"] = near[0]
+        params["lon"] = near[1]
+        # `radius` em metros — força TomTom a respeitar o bias geográfico.
+        # 200km cobre região metropolitana + cidades vizinhas sem deixar
+        # vazar pra "Afonso Pena em Tatuí/SP" quando a origem é Curitiba.
+        params["radius"] = 200_000
+    resp = await client.get(url, params=params)
+    resp.raise_for_status()
+    payload = resp.json()
+    results = payload.get("results") or []
+    if not results:
+        raise ValueError(f"TomTom não encontrou coordenadas pra '{query}'.")
+    top = results[0]
+    pos = top["position"]
+    nice = top.get("address", {}).get("freeformAddress", query)
+    return float(pos["lat"]), float(pos["lon"]), nice
+
+
+async def _fetch_traffic(api_key: str, origin: str, destination: str) -> str:
+    """Encadeia Geocoding(origem) → Geocoding(destino) → Routing com traffic=true.
+    Retorna texto pronto pra Aether verbalizar. Exceções viram audit success=False
+    no caller (get_traffic_info)."""
+    async with httpx.AsyncClient(timeout=_TOMTOM_TIMEOUT) as client:
+        o_lat, o_lon, o_name = await _tomtom_geocode(client, api_key, origin)
+        # Bias o destino pra perto da origem — evita "Centro" virar outro estado.
+        d_lat, d_lon, d_name = await _tomtom_geocode(
+            client, api_key, destination, near=(o_lat, o_lon),
+        )
+
+        route_url = _TOMTOM_ROUTING.format(
+            origin_lat=o_lat, origin_lon=o_lon,
+            dest_lat=d_lat, dest_lon=d_lon,
+        )
+        route_resp = await client.get(
+            route_url,
+            params={
+                "key": api_key,
+                "traffic": "true",
+                "travelMode": "car",
+                "routeType": "fastest",
+                # OBRIGATÓRIO pra TomTom devolver `noTrafficTravelTimeInSeconds`
+                # no `summary`. Sem isso vem só `travelTimeInSeconds` e o
+                # cálculo de razão leve/médio/pesado fica impossível.
+                "computeTravelTimeFor": "all",
+            },
+        )
+        route_resp.raise_for_status()
+        route_data = route_resp.json()
+        routes = route_data.get("routes") or []
+        if not routes:
+            return f"TomTom não devolveu rota de '{o_name}' até '{d_name}'."
+        summary = routes[0]["summary"]
+        traffic_sec = int(summary["travelTimeInSeconds"])
+        free_sec = int(summary["noTrafficTravelTimeInSeconds"])
+
+        state = _classify_traffic(traffic_sec, free_sec)
+        traffic_min = round(traffic_sec / 60)
+        free_min = round(free_sec / 60)
+        return (
+            f"De {o_name} até {d_name}: trânsito {state}, "
+            f"{traffic_min} min (sem trânsito seriam {free_min} min)."
+        )
+
+
 class AetherTools:
     """Ferramentas expostas ao Gemini para controlar o sistema operacional Fedora KDE
     e gerenciar a memória de longo prazo (facts persistentes entre sessões)."""
@@ -69,12 +180,14 @@ class AetherTools:
         memory: IMemory,
         on_status_change: Callable[[str], Awaitable[None]] | None = None,
         cognitive_engine: str = "gemini",
+        tomtom_api_key: str | None = None,
     ) -> None:
         self._system_control = system_control
         self._audit_logger = audit_logger
         self._memory = memory
         self._on_status_change = on_status_change
         self._engine = cognitive_engine
+        self._tomtom_api_key = tomtom_api_key
 
     async def open_app(self, name: str) -> str:
         """Opens a graphical application on the computer.
@@ -498,6 +611,127 @@ class AetherTools:
             triggered_by="llm_tool_use",
             target=resolved,
             params={"city": resolved},
+            cognitive_engine=self._engine,
+            duration_ms=duration,
+        )
+        await self._set_status("thinking")
+        return summary
+
+    async def show_traffic_map(self, origin: str, destination: str) -> str:
+        """Open Google Maps in the browser with driving directions A→B + traffic layer.
+
+        SEMPRE passe os dois pontos explicitamente. Você (LLM) decide a origem:
+        - Belloti disse "abre o mapa de casa até o aeroporto" → use `user_city`
+          do contexto como `origin`.
+        - Disse "rota da Viação Pioneira pro Innovare" → passe ambos literalmente.
+        - Não sabe a origem? **Pergunte** antes de chamar. Nunca chute.
+
+        Args:
+            origin: ponto A.
+            destination: ponto B.
+        """
+        clean_origin = origin.strip()
+        clean_dest = destination.strip()
+        if not clean_origin:
+            return "Erro: 'origin' não pode ser vazio."
+        if not clean_dest:
+            return "Erro: 'destination' não pode ser vazio."
+
+        url = (
+            "https://www.google.com/maps/dir/?api=1"
+            f"&origin={quote_plus(clean_origin)}"
+            f"&destination={quote_plus(clean_dest)}"
+            "&travelmode=driving"
+        )
+
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        res = await self._system_control.open_url(url)
+        duration = int(time.time() * 1000) - started
+
+        await self._audit_logger.record_audit(
+            action_type="show_traffic_map",
+            success=res.success,
+            triggered_by="llm_tool_use",
+            target=clean_dest,
+            params={"origin": clean_origin, "destination": clean_dest, "url": url},
+            cognitive_engine=self._engine,
+            duration_ms=duration,
+        )
+        await self._set_status("thinking")
+        if res.success:
+            return f"Mapa de trânsito aberto: {clean_origin} → {clean_dest} (de carro)."
+        return res.summary
+
+    async def get_traffic_info(self, origin: str, destination: str) -> str:
+        """Real-time traffic summary A→B as text — for Aether to verbalize in chat.
+
+        SEMPRE passe os dois pontos explicitamente. Não há fallback automático
+        pra `user_city` aqui — você (LLM) é quem decide a origem:
+        - Se Belloti disse "trânsito da Viação Pioneira pro Innovare", passe
+          `origin="Viação Pioneira"`, `destination="Condomínio Innovare"`.
+        - Se ele disse só "como tá o trânsito pro aeroporto?", use o fact
+          `user_city` do contexto como `origin` (ex: `origin="Curitiba"`).
+        - Se você não sabe a origem e não tem `user_city`, **pergunte** antes
+          de chamar a tool. Nunca chute.
+
+        Returns plain text like "De Viação Pioneira até Condomínio Innovare:
+        trânsito médio, 22 min (sem trânsito seriam 18 min)." — você parafraseia
+        com o registro detectado. **NÃO abre janela**. Pra mapa visual, use
+        `show_traffic_map`.
+
+        Exige `TOMTOM_API_KEY` configurada no backend.
+
+        Args:
+            origin: ponto A — endereço, ponto turístico, bairro, cidade.
+            destination: ponto B — mesma flexibilidade.
+        """
+        clean_origin = origin.strip()
+        clean_dest = destination.strip()
+        if not clean_origin:
+            return "Erro: 'origin' não pode ser vazio."
+        if not clean_dest:
+            return "Erro: 'destination' não pode ser vazio."
+
+        api_key = (self._tomtom_api_key or "").strip()
+        if not api_key:
+            await self._audit_logger.record_audit(
+                action_type="get_traffic_info",
+                success=False,
+                triggered_by="llm_tool_use",
+                target=clean_dest,
+                params={
+                    "origin": clean_origin,
+                    "destination": clean_dest,
+                    "reason": "no_api_key",
+                },
+                cognitive_engine=self._engine,
+                duration_ms=0,
+            )
+            return (
+                "Trânsito ao vivo está desativado — configure TOMTOM_API_KEY no "
+                ".env (gratuito em developer.tomtom.com)."
+            )
+
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        try:
+            summary = await _fetch_traffic(api_key, clean_origin, clean_dest)
+            success = True
+        except (httpx.RequestError, httpx.HTTPStatusError, ValueError, KeyError) as exc:
+            summary = (
+                f"Belloti, não consegui consultar o trânsito de '{clean_origin}' "
+                f"até '{clean_dest}': {exc}"
+            )
+            success = False
+        duration = int(time.time() * 1000) - started
+
+        await self._audit_logger.record_audit(
+            action_type="get_traffic_info",
+            success=success,
+            triggered_by="llm_tool_use",
+            target=clean_dest,
+            params={"origin": clean_origin, "destination": clean_dest},
             cognitive_engine=self._engine,
             duration_ms=duration,
         )

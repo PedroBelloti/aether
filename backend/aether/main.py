@@ -63,6 +63,7 @@ def _build_components(
         audit_logger=audit,
         intent_router=intent_router,
         metrics_logger=metrics,
+        tomtom_api_key=settings.tomtom_api_key,
     )
     return store, memory, metrics, audit, orchestrator
 

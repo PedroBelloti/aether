@@ -155,7 +155,9 @@ async def test_forget_fact_reports_missing_key() -> None:
 
 
 def _build_aw_tools(
-    system_control: MagicMock, memory: MagicMock | None = None
+    system_control: MagicMock,
+    memory: MagicMock | None = None,
+    tomtom_api_key: str | None = None,
 ) -> tuple[AetherTools, MagicMock]:
     """Factory pros testes de Ambient Awareness — SystemControl mockado por completo."""
     audit_logger = MagicMock()
@@ -167,6 +169,7 @@ def _build_aw_tools(
         memory=mem,
         on_status_change=AsyncMock(),
         cognitive_engine="test_engine",
+        tomtom_api_key=tomtom_api_key,
     )
     return tools, audit_logger
 
@@ -433,6 +436,267 @@ async def test_get_weather_http_status_error_returns_friendly() -> None:
     mock_client = _mock_httpx_responses(bad_resp)
     with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
         res = await tools.get_weather("São Paulo")
+
+    assert "não consegui consultar" in res.lower()
+    kwargs = audit_logger.record_audit.call_args.kwargs
+    assert kwargs["success"] is False
+
+
+# --- show_traffic_map (assinatura A→B explícita) ------------------------
+
+
+@pytest.mark.asyncio
+async def test_show_traffic_map_happy_path() -> None:
+    sc = MagicMock()
+    sc.open_url = AsyncMock(
+        return_value=ActionResult(success=True, summary="Aberto no browser.")
+    )
+    tools, audit_logger = _build_aw_tools(sc)
+
+    res = await tools.show_traffic_map("Viação Pioneira", "Condomínio Innovare")
+
+    sc.open_url.assert_awaited_once()
+    called_url = sc.open_url.await_args.args[0]
+    assert called_url.startswith("https://www.google.com/maps/dir/?api=1")
+    assert "origin=Via%C3%A7%C3%A3o+Pioneira" in called_url
+    assert "destination=Condom%C3%ADnio+Innovare" in called_url
+    assert "travelmode=driving" in called_url
+
+    assert "Viação Pioneira" in res
+    assert "Condomínio Innovare" in res
+
+    kwargs = audit_logger.record_audit.call_args.kwargs
+    assert kwargs["action_type"] == "show_traffic_map"
+    assert kwargs["target"] == "Condomínio Innovare"
+    assert kwargs["success"] is True
+    assert kwargs["params"]["origin"] == "Viação Pioneira"
+    assert kwargs["params"]["destination"] == "Condomínio Innovare"
+
+
+@pytest.mark.asyncio
+async def test_show_traffic_map_rejects_empty_origin() -> None:
+    sc = MagicMock()
+    sc.open_url = AsyncMock()
+    tools, audit_logger = _build_aw_tools(sc)
+
+    res = await tools.show_traffic_map("   ", "Aeroporto")
+
+    assert "origin" in res
+    assert res.startswith("Erro")
+    sc.open_url.assert_not_called()
+    audit_logger.record_audit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_show_traffic_map_rejects_empty_destination() -> None:
+    sc = MagicMock()
+    sc.open_url = AsyncMock()
+    tools, audit_logger = _build_aw_tools(sc)
+
+    res = await tools.show_traffic_map("Brasília", "   ")
+
+    assert "destination" in res
+    assert res.startswith("Erro")
+    sc.open_url.assert_not_called()
+    audit_logger.record_audit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_show_traffic_map_url_escapes_special_chars() -> None:
+    """Origem e destino com espaços, vírgula e acento saem URL-encoded sem quebrar."""
+    sc = MagicMock()
+    sc.open_url = AsyncMock(
+        return_value=ActionResult(success=True, summary="Aberto.")
+    )
+    tools, _ = _build_aw_tools(sc)
+
+    await tools.show_traffic_map("São Paulo", "R. Augusta, 1500")
+
+    called_url = sc.open_url.await_args.args[0]
+    # quote_plus: espaços → '+', vírgula → '%2C', 'ã' → '%C3%A3'
+    assert "origin=S%C3%A3o+Paulo" in called_url
+    assert "destination=R.+Augusta%2C+1500" in called_url
+
+
+# --- get_traffic_info (TomTom via httpx mock, assinatura A→B) ----------
+
+
+def _tomtom_geocode_response(lat: float, lon: float, freeform: str) -> MagicMock:
+    return _ok_response({
+        "results": [{
+            "position": {"lat": lat, "lon": lon},
+            "address": {"freeformAddress": freeform},
+        }]
+    })
+
+
+def _tomtom_route_response(traffic_sec: int, free_sec: int) -> MagicMock:
+    return _ok_response({
+        "routes": [{
+            "summary": {
+                "travelTimeInSeconds": traffic_sec,
+                "noTrafficTravelTimeInSeconds": free_sec,
+            }
+        }]
+    })
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_light_traffic() -> None:
+    """Razão 1.05 → leve."""
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    mock_client = _mock_httpx_responses(
+        _tomtom_geocode_response(-15.7, -47.9, "Viação Pioneira, Brasília"),
+        _tomtom_geocode_response(-15.9, -48.0, "Condomínio Innovare, Gama"),
+        _tomtom_route_response(traffic_sec=1050, free_sec=1000),  # 1.05x
+    )
+    with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
+        res = await tools.get_traffic_info("Viação Pioneira", "Condomínio Innovare")
+
+    assert "trânsito leve" in res
+    assert "Viação Pioneira" in res
+    assert "Condomínio Innovare" in res
+    assert "18 min" in res  # 1050/60 ≈ 18
+    assert "17 min" in res  # 1000/60 ≈ 17 (no-traffic)
+    kwargs = audit_logger.record_audit.call_args.kwargs
+    assert kwargs["action_type"] == "get_traffic_info"
+    assert kwargs["success"] is True
+    assert kwargs["params"]["origin"] == "Viação Pioneira"
+    assert kwargs["params"]["destination"] == "Condomínio Innovare"
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_medium_traffic() -> None:
+    """Razão 1.18 → médio (entre 1.10 e 1.30)."""
+    sc = MagicMock()
+    tools, _ = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    mock_client = _mock_httpx_responses(
+        _tomtom_geocode_response(-25.4, -49.3, "Curitiba"),
+        _tomtom_geocode_response(-25.5, -49.2, "Centro"),
+        _tomtom_route_response(traffic_sec=1180, free_sec=1000),  # 1.18x
+    )
+    with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
+        res = await tools.get_traffic_info("Curitiba", "Centro")
+
+    assert "trânsito médio" in res
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_heavy_traffic() -> None:
+    """Razão 1.45 → pesado (acima de 1.30)."""
+    sc = MagicMock()
+    tools, _ = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    mock_client = _mock_httpx_responses(
+        _tomtom_geocode_response(-25.4, -49.3, "Curitiba"),
+        _tomtom_geocode_response(-25.5, -49.2, "Marginal"),
+        _tomtom_route_response(traffic_sec=1450, free_sec=1000),  # 1.45x
+    )
+    with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
+        res = await tools.get_traffic_info("Curitiba", "Marginal")
+
+    assert "trânsito pesado" in res
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_rejects_empty_origin() -> None:
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    res = await tools.get_traffic_info("   ", "Aeroporto")
+
+    assert "origin" in res
+    assert res.startswith("Erro")
+    audit_logger.record_audit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_rejects_empty_destination() -> None:
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    res = await tools.get_traffic_info("Brasília", "   ")
+
+    assert "destination" in res
+    assert res.startswith("Erro")
+    audit_logger.record_audit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_without_api_key_audits_and_warns() -> None:
+    """Sem TOMTOM_API_KEY: tool não chama HTTP, devolve instrução amigável,
+    e audita success=False com reason=no_api_key pra rastreabilidade."""
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key=None)
+
+    # patch pra falhar se algum HTTP for tentado
+    with patch("aether.cognition.tools.httpx.AsyncClient") as mock_async:
+        res = await tools.get_traffic_info("Brasília", "Aeroporto")
+        mock_async.assert_not_called()
+
+    assert "TOMTOM_API_KEY" in res
+    assert "developer.tomtom.com" in res
+    kwargs = audit_logger.record_audit.call_args.kwargs
+    assert kwargs["action_type"] == "get_traffic_info"
+    assert kwargs["success"] is False
+    assert kwargs["params"]["reason"] == "no_api_key"
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_geocoding_returns_no_results() -> None:
+    """Geocoding sem resultados (ValueError do _tomtom_geocode) → audit success=False."""
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    empty_geo = _ok_response({"results": []})
+    mock_client = _mock_httpx_responses(empty_geo)
+    with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
+        res = await tools.get_traffic_info("CidadeInexistente", "Outro")
+
+    assert "não consegui consultar" in res.lower()
+    kwargs = audit_logger.record_audit.call_args.kwargs
+    assert kwargs["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_routing_http_error() -> None:
+    """Routing API devolve 5xx → HTTPStatusError → audit success=False."""
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    failing = MagicMock()
+    failing.raise_for_status = MagicMock(
+        side_effect=httpx.HTTPStatusError(
+            "503", request=MagicMock(), response=MagicMock(status_code=503),
+        )
+    )
+    mock_client = _mock_httpx_responses(
+        _tomtom_geocode_response(-25.4, -49.3, "Curitiba"),
+        _tomtom_geocode_response(-25.5, -49.2, "Centro"),
+        failing,
+    )
+    with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
+        res = await tools.get_traffic_info("Curitiba", "Centro")
+
+    assert "não consegui consultar" in res.lower()
+    kwargs = audit_logger.record_audit.call_args.kwargs
+    assert kwargs["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_get_traffic_info_network_request_error() -> None:
+    """RequestError no geocoding → audit success=False, mensagem amigável."""
+    sc = MagicMock()
+    tools, audit_logger = _build_aw_tools(sc, tomtom_api_key="fake-key")
+
+    mock_client = _mock_httpx_responses(
+        httpx.RequestError("connection reset", request=MagicMock()),
+    )
+    with patch("aether.cognition.tools.httpx.AsyncClient", return_value=mock_client):
+        res = await tools.get_traffic_info("Curitiba", "Centro")
 
     assert "não consegui consultar" in res.lower()
     kwargs = audit_logger.record_audit.call_args.kwargs
