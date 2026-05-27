@@ -1,8 +1,13 @@
-"""Roteador do Nível 2: normaliza, consulta cache, avalia regras, decide.
+"""Roteador do Intent Router (Níveis 2 + 3).
 
-Ver ARCHITECTURE seção 8. Decisão é um `RouterDecision` — `ShortcutHit` quando
-a melhor confidence passa do threshold (default 0.85), senão `Escalate` pro
-motor cognitivo.
+Ver ARCHITECTURE seção 8. Decisão é um `RouterDecision`:
+- `ShortcutHit` quando a melhor confidence passa do threshold (default 0.85)
+- `Escalate` pro motor cognitivo principal caso contrário.
+
+Slice 5: quando o N2 (pattern matching) não casa nada confiável, tenta o N3
+(`LLMClassifier`) antes de escalar — é mais caro que regex mas ainda muito
+mais barato que o motor full. O hit do N3 vem marcado em `match.via_classifier`
+pro Orchestrator separar `intent.classifier_hits` de `intent.shortcut_hits`.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from aether.intent_router.base import (
     ShortcutHit,
 )
 from aether.intent_router.cache import IntentCache
+from aether.intent_router.llm_classifier import LLMClassifier
 from aether.telemetry import get_logger
 
 logger = get_logger(__name__)
@@ -36,20 +42,22 @@ def _normalize(text: str) -> str:
 
 
 class IntentRouter:
-    """Orquestra o Nível 2: cache → regras → decisão."""
+    """Orquestra Níveis 2 + 3: cache → regras → (opcional) classifier → decisão."""
 
     def __init__(
         self,
         rules: Iterable[IntentRule],
         cache: IntentCache | None = None,
+        llm_classifier: LLMClassifier | None = None,
         *,
         threshold: float = 0.85,
     ) -> None:
         self._rules: tuple[IntentRule, ...] = tuple(rules)
         self._cache = cache or IntentCache()
+        self._llm_classifier = llm_classifier
         self._threshold = threshold
 
-    def classify(self, text: str) -> RouterDecision:
+    async def classify(self, text: str) -> RouterDecision:
         normalized = _normalize(text)
         if not normalized:
             return Escalate(reason="empty_input")
@@ -66,7 +74,13 @@ class IntentRouter:
             if best is None or m.confidence > best.confidence:
                 best = m
 
-        # Cacheia o MatchResult cru (ou None) — threshold é decisão da instância.
+        # N2 não bateu nada confiável → tenta o classifier N3 (LLM barato).
+        # Cache o resultado bruto pra não pagar duas vezes o mesmo input.
+        if (best is None or best.confidence < self._threshold) and self._llm_classifier is not None:
+            n3 = await self._llm_classifier.classify(normalized)
+            if n3 is not None and n3.confidence >= self._threshold:
+                best = n3
+
         self._cache.put(normalized, best)
         return self._decide(best, normalized, from_cache=False)
 
@@ -116,5 +130,6 @@ class IntentRouter:
             rule=match.rule_name,
             confidence=match.confidence,
             action=spec.kind,
+            tier="n3" if match.via_classifier else "n2",
         )
         return ShortcutHit(spec=spec, match=match)

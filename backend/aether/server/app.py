@@ -17,7 +17,7 @@ from aether import __version__
 from aether.memory.base import IMemory
 from aether.orchestrator.base import IOrchestrator
 from aether.server.handlers import register_handlers
-from aether.telemetry import get_logger
+from aether.telemetry import AuditLogger, MetricsLogger, get_logger
 
 logger = get_logger(__name__)
 
@@ -27,6 +27,8 @@ Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 def build_asgi_app(
     orchestrator: IOrchestrator,
     memory: IMemory,
+    metrics_logger: MetricsLogger,
+    audit_logger: AuditLogger,
     *,
     lifespan: Lifespan | None = None,
 ) -> Any:
@@ -54,7 +56,7 @@ def build_asgi_app(
     async def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
-    register_handlers(sio, orchestrator, memory)
+    register_handlers(sio, orchestrator, memory, metrics_logger, audit_logger)
 
     logger.info("server_built", version=__version__)
 

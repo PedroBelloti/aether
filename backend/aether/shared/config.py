@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     # LLM (Gemini) — motor único. Opcional na Fase 0 (necessário a partir do Slice 1).
     google_api_key: str | None = Field(default=None, repr=False)
     gemini_model: str = "gemini-2.5-flash"
+    # Modelo barato pro Intent Router N3 (Slice 5). Decide se um input ambíguo
+    # se reduz a uma das 6 ações antes de pagar o full Flash.
+    gemini_classifier_model: str = "gemini-2.5-flash-lite"
+    # Timeout pra chamadas Gemini (full motor + classifier). Robusta o handler
+    # contra rede ruim — evita travar a CLI esperando indefinidamente.
+    gemini_timeout_seconds: float = 30.0
+    gemini_classifier_timeout_seconds: float = 5.0
+    # Confidence mínima pra N3 disparar atalho sem escalar pro full Flash.
+    gemini_classifier_threshold: float = 0.7
 
     # Runtime dir (banco SQLite, logs). Default: $PROJECT_ROOT/data.
     data_dir: Path = _PROJECT_ROOT / "data"

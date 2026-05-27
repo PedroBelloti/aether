@@ -36,7 +36,7 @@ export const SystemErrorSchema = z.object({
 // envelope — `data` é uma lista de dicts cuja shape depende do tipo da query.
 
 export const SystemQuerySchema = z.object({
-  type: z.enum(['facts', 'recall']),
+  type: z.enum(['facts', 'recall', 'metrics', 'audit_recent']),
   params: z.record(z.string(), z.string()).default({}),
 });
 
@@ -62,4 +62,25 @@ export const RecallItemSchema = z.object({
   user_input: z.string(),
   aether_response: z.string(),
   snippet: z.string().nullable(),
+});
+
+export const MetricItemSchema = z.object({
+  name: z.string(),
+  type: z.enum(['counter', 'timing']),
+  count: z.number(),
+  total: z.number(),
+  avg: z.number(),
+  min: z.number(),
+  max: z.number(),
+});
+
+export const AuditItemSchema = z.object({
+  timestamp: z.number(),
+  action_type: z.string(),
+  target: z.string().nullable(),
+  params: z.record(z.string(), z.unknown()).nullable(),
+  success: z.boolean(),
+  triggered_by: z.string(),
+  cognitive_engine: z.string().nullable(),
+  duration_ms: z.number().nullable(),
 });

@@ -13,7 +13,7 @@ from fastapi import FastAPI
 
 from aether.cognition.llm_client import LLMClient
 from aether.identity.persona import Persona
-from aether.intent_router import ALL_RULES, IntentRouter
+from aether.intent_router import ALL_RULES, IntentRouter, LLMClassifier
 from aether.memory.memory import Memory
 from aether.memory.sqlite_store import SqliteStore
 from aether.orchestrator.orchestrator import Orchestrator
@@ -22,10 +22,12 @@ from aether.server import build_asgi_app
 from aether.shared.config import Settings, get_settings
 from aether.shared.errors import ConfigError
 from aether.system_control import LinuxSystemControl
-from aether.telemetry import AuditLogger, get_logger, setup_logging
+from aether.telemetry import AuditLogger, MetricsLogger, get_logger, setup_logging
 
 
-def _build_components(settings: Settings) -> tuple[SqliteStore, Memory, Orchestrator]:
+def _build_components(
+    settings: Settings,
+) -> tuple[SqliteStore, Memory, MetricsLogger, AuditLogger, Orchestrator]:
     """Constrói módulos sincronamente (sem IO ainda; o connect vem no lifespan)."""
     if not settings.google_api_key:
         raise ConfigError(
@@ -36,11 +38,22 @@ def _build_components(settings: Settings) -> tuple[SqliteStore, Memory, Orchestr
     store = SqliteStore(settings.data_dir / "aether.db")
     memory = Memory(store)
     persona = Persona()
-    llm = LLMClient(api_key=settings.google_api_key, model=settings.gemini_model)
+    llm = LLMClient(
+        api_key=settings.google_api_key,
+        model=settings.gemini_model,
+        timeout_seconds=settings.gemini_timeout_seconds,
+    )
     sessions = SessionManager()
     sys_control = LinuxSystemControl()
     audit = AuditLogger(store)
-    intent_router = IntentRouter(ALL_RULES)
+    metrics = MetricsLogger(store)
+    classifier = LLMClassifier(
+        api_key=settings.google_api_key,
+        model=settings.gemini_classifier_model,
+        threshold=settings.gemini_classifier_threshold,
+        timeout_seconds=settings.gemini_classifier_timeout_seconds,
+    )
+    intent_router = IntentRouter(ALL_RULES, llm_classifier=classifier)
     orchestrator = Orchestrator(
         identity=persona,
         cognition=llm,
@@ -49,8 +62,9 @@ def _build_components(settings: Settings) -> tuple[SqliteStore, Memory, Orchestr
         system_control=sys_control,
         audit_logger=audit,
         intent_router=intent_router,
+        metrics_logger=metrics,
     )
-    return store, memory, orchestrator
+    return store, memory, metrics, audit, orchestrator
 
 
 def main() -> None:
@@ -66,7 +80,7 @@ def main() -> None:
         model=settings.gemini_model,
     )
 
-    store, memory, orchestrator = _build_components(settings)
+    store, memory, metrics, audit, orchestrator = _build_components(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -78,7 +92,7 @@ def main() -> None:
         finally:
             await store.disconnect()
 
-    app = build_asgi_app(orchestrator, memory, lifespan=lifespan)
+    app = build_asgi_app(orchestrator, memory, metrics, audit, lifespan=lifespan)
 
     # `log_config=None` deixa o structlog cuidar dos logs sem o uvicorn reconfigurar.
     uvicorn.run(

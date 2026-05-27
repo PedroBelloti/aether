@@ -36,68 +36,68 @@ def router() -> IntentRouter:
 # --- 10 cenários do E2E real (2026-05-27) -----------------------------
 
 
-def test_e2e_abre_google_com_open_url(router: IntentRouter) -> None:
-    d = router.classify("abre google.com")
+async def test_e2e_abre_google_com_open_url(router: IntentRouter) -> None:
+    d = await router.classify("abre google.com")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, OpenUrlAction)
     assert d.spec.url == "https://google.com"
 
 
-def test_e2e_agora_va_para_desktop_2(router: IntentRouter) -> None:
-    d = router.classify("agora va para o desktop 2")
+async def test_e2e_agora_va_para_desktop_2(router: IntentRouter) -> None:
+    d = await router.classify("agora va para o desktop 2")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, SwitchDesktopAction)
     assert d.spec.n == 2
 
 
-def test_e2e_va_para_desktop_1(router: IntentRouter) -> None:
-    d = router.classify("va para o desktop 1")
+async def test_e2e_va_para_desktop_1(router: IntentRouter) -> None:
+    d = await router.classify("va para o desktop 1")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, SwitchDesktopAction)
     assert d.spec.n == 1
 
 
-def test_e2e_foque_na_janela_do_terminal_strips_filler(router: IntentRouter) -> None:
-    d = router.classify("foque na janela do terminal")
+async def test_e2e_foque_na_janela_do_terminal_strips_filler(router: IntentRouter) -> None:
+    d = await router.classify("foque na janela do terminal")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, FocusWindowAction)
     assert d.spec.query.title_contains == "terminal"
 
 
-def test_e2e_foque_na_janela_do_google_strips_filler(router: IntentRouter) -> None:
-    d = router.classify("foque na janela do google")
+async def test_e2e_foque_na_janela_do_google_strips_filler(router: IntentRouter) -> None:
+    d = await router.classify("foque na janela do google")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, FocusWindowAction)
     assert d.spec.query.title_contains == "google"
 
 
-def test_e2e_foque_o_google_simple(router: IntentRouter) -> None:
-    d = router.classify("foque o google")
+async def test_e2e_foque_o_google_simple(router: IntentRouter) -> None:
+    d = await router.classify("foque o google")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, FocusWindowAction)
     assert d.spec.query.title_contains == "google"
 
 
-def test_e2e_lista_as_janelas(router: IntentRouter) -> None:
-    d = router.classify("lista as janelas")
+async def test_e2e_lista_as_janelas(router: IntentRouter) -> None:
+    d = await router.classify("lista as janelas")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, ListWindowsAction)
 
 
-def test_e2e_feche_todas_menos_konsole_escalates(router: IntentRouter) -> None:
-    d = router.classify("feche todas as janelas, menos as Konsole")
+async def test_e2e_feche_todas_menos_konsole_escalates(router: IntentRouter) -> None:
+    d = await router.classify("feche todas as janelas, menos as Konsole")
     assert isinstance(d, Escalate)
 
 
-def test_e2e_agora_abra_zen_no_site_escalates(router: IntentRouter) -> None:
-    d = router.classify("agora abra o zen no site do gemini")
+async def test_e2e_agora_abra_zen_no_site_escalates(router: IntentRouter) -> None:
+    d = await router.classify("agora abra o zen no site do gemini")
     assert isinstance(d, Escalate)
 
 
-def test_e2e_open_app_simple(router: IntentRouter) -> None:
+async def test_e2e_open_app_simple(router: IntentRouter) -> None:
     # 10º caso do E2E — Belloti rodou `abre firefox` na primeira sessão e
     # esperamos atalho instantâneo.
-    d = router.classify("abre firefox")
+    d = await router.classify("abre firefox")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, OpenAppAction)
     assert d.spec.name == "firefox"
@@ -117,8 +117,8 @@ def test_e2e_open_app_simple(router: IntentRouter) -> None:
         ("agora abre firefox", "firefox"),
     ],
 )
-def test_open_app_variants(router: IntentRouter, text: str, expected_name: str) -> None:
-    d = router.classify(text)
+async def test_open_app_variants(router: IntentRouter, text: str, expected_name: str) -> None:
+    d = await router.classify(text)
     assert isinstance(d, ShortcutHit), f"expected hit for {text!r}"
     assert isinstance(d.spec, OpenAppAction)
     assert d.spec.name == expected_name
@@ -132,8 +132,8 @@ def test_open_app_variants(router: IntentRouter, text: str, expected_name: str) 
         "abre todas as abas",
     ],
 )
-def test_open_close_composite_targets_escalate(router: IntentRouter, text: str) -> None:
-    d = router.classify(text)
+async def test_open_close_composite_targets_escalate(router: IntentRouter, text: str) -> None:
+    d = await router.classify(text)
     assert isinstance(d, Escalate), f"expected escalate for {text!r}"
 
 
@@ -146,8 +146,8 @@ def test_open_close_composite_targets_escalate(router: IntentRouter, text: str) 
         ("feche o terminal", "terminal"),
     ],
 )
-def test_close_app_variants(router: IntentRouter, text: str, expected_name: str) -> None:
-    d = router.classify(text)
+async def test_close_app_variants(router: IntentRouter, text: str, expected_name: str) -> None:
+    d = await router.classify(text)
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, CloseAppAction)
     assert d.spec.name == expected_name
@@ -161,8 +161,8 @@ def test_close_app_variants(router: IntentRouter, text: str, expected_name: str)
         ("abra example.co.uk/path", "https://example.co.uk/path"),
     ],
 )
-def test_open_url_variants(router: IntentRouter, text: str, expected_url: str) -> None:
-    d = router.classify(text)
+async def test_open_url_variants(router: IntentRouter, text: str, expected_url: str) -> None:
+    d = await router.classify(text)
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, OpenUrlAction)
     assert d.spec.url == expected_url
@@ -181,8 +181,8 @@ def test_open_url_variants(router: IntentRouter, text: str, expected_url: str) -
         ("muda pra desktop 8", 8),
     ],
 )
-def test_switch_desktop_variants(router: IntentRouter, text: str, expected_n: int) -> None:
-    d = router.classify(text)
+async def test_switch_desktop_variants(router: IntentRouter, text: str, expected_n: int) -> None:
+    d = await router.classify(text)
     assert isinstance(d, ShortcutHit), f"expected hit for {text!r}"
     assert isinstance(d.spec, SwitchDesktopAction)
     assert d.spec.n == expected_n
@@ -198,16 +198,16 @@ def test_switch_desktop_variants(router: IntentRouter, text: str, expected_n: in
         ("foque em janela do editor", "editor"),
     ],
 )
-def test_focus_window_variants(router: IntentRouter, text: str, expected_title: str) -> None:
-    d = router.classify(text)
+async def test_focus_window_variants(router: IntentRouter, text: str, expected_title: str) -> None:
+    d = await router.classify(text)
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, FocusWindowAction)
     assert d.spec.query.title_contains == expected_title
 
 
-def test_focus_window_rejects_desktop_target(router: IntentRouter) -> None:
+async def test_focus_window_rejects_desktop_target(router: IntentRouter) -> None:
     # "vai pra desktop 2" deve cair em switch_desktop, não focus_window.
-    d = router.classify("vai pra desktop 2")
+    d = await router.classify("vai pra desktop 2")
     assert isinstance(d, ShortcutHit)
     assert isinstance(d.spec, SwitchDesktopAction)
 
@@ -224,8 +224,8 @@ def test_focus_window_rejects_desktop_target(router: IntentRouter) -> None:
         "agora lista as janelas",
     ],
 )
-def test_list_windows_variants(router: IntentRouter, text: str) -> None:
-    d = router.classify(text)
+async def test_list_windows_variants(router: IntentRouter, text: str) -> None:
+    d = await router.classify(text)
     assert isinstance(d, ShortcutHit), f"expected hit for {text!r}"
     assert isinstance(d.spec, ListWindowsAction)
 
@@ -233,21 +233,21 @@ def test_list_windows_variants(router: IntentRouter, text: str) -> None:
 # --- Comportamento do router ------------------------------------------
 
 
-def test_empty_input_escalates(router: IntentRouter) -> None:
-    d = router.classify("")
+async def test_empty_input_escalates(router: IntentRouter) -> None:
+    d = await router.classify("")
     assert isinstance(d, Escalate)
     assert d.reason == "empty_input"
 
 
-def test_only_punctuation_escalates(router: IntentRouter) -> None:
+async def test_only_punctuation_escalates(router: IntentRouter) -> None:
     # Pontuação terminal é stripada pela normalização; sobra string vazia.
-    d = router.classify("?!")
+    d = await router.classify("?!")
     assert isinstance(d, Escalate)
 
 
-def test_normalization_collapses_case_and_spaces(router: IntentRouter) -> None:
-    a = router.classify("abre firefox")
-    b = router.classify("  Abre   FIREFOX!!  ")
+async def test_normalization_collapses_case_and_spaces(router: IntentRouter) -> None:
+    a = await router.classify("abre firefox")
+    b = await router.classify("  Abre   FIREFOX!!  ")
     assert isinstance(a, ShortcutHit)
     assert isinstance(b, ShortcutHit)
     assert isinstance(a.spec, OpenAppAction)
@@ -255,21 +255,21 @@ def test_normalization_collapses_case_and_spaces(router: IntentRouter) -> None:
     assert a.spec.name == b.spec.name == "firefox"
 
 
-def test_cache_hit_on_repeat(router: IntentRouter) -> None:
+async def test_cache_hit_on_repeat(router: IntentRouter) -> None:
     # Mesma entrada normalizada deve produzir mesma decisão sem efeito colateral.
-    first = router.classify("abre firefox")
-    second = router.classify("abre firefox")
+    first = await router.classify("abre firefox")
+    second = await router.classify("abre firefox")
     assert isinstance(first, ShortcutHit)
     assert isinstance(second, ShortcutHit)
     assert first.spec == second.spec
 
 
-def test_unknown_text_escalates(router: IntentRouter) -> None:
-    d = router.classify("explica REST pra mim")
+async def test_unknown_text_escalates(router: IntentRouter) -> None:
+    d = await router.classify("explica REST pra mim")
     assert isinstance(d, Escalate)
 
 
-def test_register_normalization_does_not_match_below_threshold(router: IntentRouter) -> None:
+async def test_register_normalization_does_not_match_below_threshold(router: IntentRouter) -> None:
     # Garante que entradas sem nenhuma regra disparada não cacheam um falso hit.
-    d = router.classify("oi tudo bem com você")
+    d = await router.classify("oi tudo bem com você")
     assert isinstance(d, Escalate)

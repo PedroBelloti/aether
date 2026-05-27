@@ -37,11 +37,23 @@ ok "node $(node --version)"
 # ---------------------------------------------------------------------------
 log "Configurando .env"
 
+NEW_ENV=0
 if [[ ! -f "$ROOT/.env" ]]; then
   cp "$ROOT/.env.example" "$ROOT/.env"
-  ok "criado .env a partir de .env.example (edite pra adicionar chaves)"
+  NEW_ENV=1
+  ok "criado .env a partir de .env.example"
 else
   info ".env já existe — mantido"
+fi
+
+# Checa se GOOGLE_API_KEY foi efetivamente preenchida. O backend mata o boot
+# com ConfigError se ela faltar, então sinalizamos cedo aqui também.
+KEY_LINE="$(grep -E '^GOOGLE_API_KEY=' "$ROOT/.env" 2>/dev/null || true)"
+KEY_VALUE="${KEY_LINE#GOOGLE_API_KEY=}"
+KEY_VALUE="${KEY_VALUE//\"/}"
+KEY_MISSING=0
+if [[ -z "$KEY_VALUE" || "$KEY_VALUE" == "API_KEY_HERE" ]]; then
+  KEY_MISSING=1
 fi
 
 # ---------------------------------------------------------------------------
@@ -61,5 +73,17 @@ ok "frontend pronto"
 # ---------------------------------------------------------------------------
 # Fim
 # ---------------------------------------------------------------------------
-printf "\n%sInstall concluído.%s Suba os dois com: %sbash scripts/dev.sh%s\n" \
-  "$GREEN" "$RESET" "$BOLD" "$RESET"
+printf "\n%sInstall concluído.%s\n" "$GREEN" "$RESET"
+
+if [[ "$KEY_MISSING" -eq 1 ]]; then
+  printf "\n%s>>> AÇÃO NECESSÁRIA <<<%s\n" "$BOLD" "$RESET"
+  printf "GOOGLE_API_KEY ainda não está setada em .env.\n"
+  printf "1. Pegue uma chave grátis em: %shttps://aistudio.google.com/apikey%s\n" "$BOLD" "$RESET"
+  printf "2. Edite %s%s/.env%s e cole no campo GOOGLE_API_KEY=...\n" "$BOLD" "$ROOT" "$RESET"
+  printf "3. Rode: %sbash scripts/dev.sh%s\n\n" "$BOLD" "$RESET"
+elif [[ "$NEW_ENV" -eq 1 ]]; then
+  printf "%s   ✓ GOOGLE_API_KEY parece preenchida%s\n" "$GREEN" "$RESET"
+  printf "Pronto pra rodar: %sbash scripts/dev.sh%s\n" "$BOLD" "$RESET"
+else
+  printf "Suba os dois com: %sbash scripts/dev.sh%s\n" "$BOLD" "$RESET"
+fi

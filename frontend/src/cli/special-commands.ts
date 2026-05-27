@@ -8,8 +8,13 @@
 import { formatCommand, hint, orchid, pink } from 'cli/ansi';
 import type { IFormatter } from 'cli/formatter';
 import type { IClient } from 'client/types';
-import { FactItemSchema, RecallItemSchema } from 'shared/schemas';
-import type { FactItem, RecallItem } from 'shared/types';
+import {
+  AuditItemSchema,
+  FactItemSchema,
+  MetricItemSchema,
+  RecallItemSchema,
+} from 'shared/schemas';
+import type { AuditItem, FactItem, MetricItem, RecallItem } from 'shared/types';
 
 export type SpecialResult =
   | { kind: 'consumed' }
@@ -32,8 +37,8 @@ const HELP_LINES: readonly HelpLine[] = [
   { cmd: ':exit', desc: 'encerra a sessão' },
   { cmd: ':facts', desc: 'lista fatos memorizados sobre você' },
   { cmd: ':recall <query>', desc: 'busca em episódios passados (FTS5)' },
-  { cmd: ':metrics', desc: '(Slice 5+) métricas da sessão' },
-  { cmd: ':audit recent', desc: '(Slice 5+) últimas ações executadas' },
+  { cmd: ':metrics', desc: 'agregados de métricas desde o primeiro turn' },
+  { cmd: ':audit recent', desc: 'últimas ações executadas no SO' },
 ];
 
 const RECALL_DEFAULT_LIMIT = '5';
@@ -83,11 +88,18 @@ export async function handleSpecial(
     }
 
     case 'metrics':
-    case 'audit':
-      formatter.displaySystem(
-        `:${command} ainda não está disponível nesta fase. Veja :help.`,
-      );
+      await runMetrics(client, formatter);
       return { kind: 'consumed' };
+
+    case 'audit': {
+      const sub = line.slice(':audit'.length).trim();
+      if (sub !== '' && sub !== 'recent') {
+        formatter.displaySystem('uso: :audit recent');
+        return { kind: 'consumed' };
+      }
+      await runAuditRecent(client, formatter);
+      return { kind: 'consumed' };
+    }
 
     default:
       formatter.displaySystem(`comando desconhecido: :${command} (use :help)`);
@@ -176,4 +188,71 @@ function formatTimestamp(ms: number): string {
     dateStyle: 'short',
     timeStyle: 'short',
   });
+}
+
+async function runMetrics(client: IClient, formatter: IFormatter): Promise<void> {
+  let result;
+  try {
+    result = await client.sendSystemQuery('metrics');
+  } catch (err) {
+    formatter.displaySystem(`erro em :metrics — ${(err as Error).message}`);
+    return;
+  }
+
+  const items: MetricItem[] = [];
+  for (const raw of result.data) {
+    const parsed = MetricItemSchema.safeParse(raw);
+    if (parsed.success) items.push(parsed.data);
+  }
+  if (items.length === 0) {
+    formatter.displaySystem('Nenhuma métrica registrada ainda.');
+    return;
+  }
+
+  process.stdout.write(`${pink.bold(`${items.length} métrica(s):`)}\n`);
+  for (const m of items) {
+    const isCounter = m.type === 'counter';
+    const headline = isCounter
+      ? `${orchid('count=')}${m.count}  ${orchid('total=')}${formatNumber(m.total)}`
+      : `${orchid('count=')}${m.count}  ${orchid('avg=')}${formatNumber(m.avg)}ms  ${orchid('min=')}${formatNumber(m.min)}ms  ${orchid('max=')}${formatNumber(m.max)}ms`;
+    process.stdout.write(
+      `  ${pink(m.name.padEnd(28))} ${hint(`(${m.type})`)}  ${headline}\n`,
+    );
+  }
+}
+
+async function runAuditRecent(client: IClient, formatter: IFormatter): Promise<void> {
+  let result;
+  try {
+    result = await client.sendSystemQuery('audit_recent', { limit: '10' });
+  } catch (err) {
+    formatter.displaySystem(`erro em :audit recent — ${(err as Error).message}`);
+    return;
+  }
+
+  const items: AuditItem[] = [];
+  for (const raw of result.data) {
+    const parsed = AuditItemSchema.safeParse(raw);
+    if (parsed.success) items.push(parsed.data);
+  }
+  if (items.length === 0) {
+    formatter.displaySystem('Nenhuma ação auditada ainda.');
+    return;
+  }
+
+  process.stdout.write(`${pink.bold(`${items.length} ação(ões) recente(s):`)}\n`);
+  for (const e of items) {
+    const status = e.success ? pink('✓') : orchid('✗');
+    const when = formatTimestamp(e.timestamp);
+    const target = e.target ? ` ${hint('→')} ${e.target}` : '';
+    const duration = e.duration_ms !== null ? hint(` (${e.duration_ms}ms)`) : '';
+    process.stdout.write(
+      `  ${status} ${hint(`[${when}]`)} ${pink(e.action_type.padEnd(16))} ${hint(e.triggered_by)}${target}${duration}\n`,
+    );
+  }
+}
+
+function formatNumber(n: number): string {
+  // 1 casa decimal pra timings em ms, inteiro pros counters (já vem como float).
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }

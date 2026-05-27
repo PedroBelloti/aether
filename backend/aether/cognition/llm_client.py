@@ -1,10 +1,12 @@
 """LLMClient: implementação concreta de ICognitiveEngine pra Gemini text (Fase 0).
 
-Non-streaming no Slice 1 — `generate_content` retorna a resposta inteira de uma vez.
-Streaming entra no Slice 5 (polish).
+Non-streaming — `generate_content` retorna a resposta inteira de uma vez.
+Slice 5 adiciona timeout configurável pra evitar trava infinita em rede ruim.
 """
 
 from __future__ import annotations
+
+import asyncio
 
 from google import genai
 from google.genai import types
@@ -24,12 +26,19 @@ class LLMClientError(AetherError):
     code = "aether.cognition.llm_error"
 
 
-class LLMClient:
-    """Cliente Gemini text via `google-genai` (non-streaming, Slice 1)."""
+class LLMClientTimeout(LLMClientError):
+    """Chamada ao Gemini excedeu o `timeout_seconds` configurado."""
 
-    def __init__(self, api_key: str, model: str) -> None:
+    code = "aether.cognition.timeout"
+
+
+class LLMClient:
+    """Cliente Gemini text via `google-genai` (non-streaming)."""
+
+    def __init__(self, api_key: str, model: str, timeout_seconds: float = 30.0) -> None:
         self._client = genai.Client(api_key=api_key)
         self._model = model
+        self._timeout_seconds = timeout_seconds
 
     async def connect(self) -> None:
         # Gemini text é stateless — sem conexão persistente. LiveAudioClient (Fase 1+) usa WS.
@@ -47,11 +56,21 @@ class LLMClient:
             tools=input_.available_tools if input_.available_tools else None,
         )
         try:
-            response = await self._client.aio.models.generate_content(
-                model=self._model,
-                contents=contents,
-                config=config,
+            response = await asyncio.wait_for(
+                self._client.aio.models.generate_content(
+                    model=self._model,
+                    contents=contents,
+                    config=config,
+                ),
+                timeout=self._timeout_seconds,
             )
+        except TimeoutError as exc:
+            logger.warning(
+                "gemini_call_timeout", model=self._model, timeout=self._timeout_seconds
+            )
+            raise LLMClientTimeout(
+                f"Gemini não respondeu em {self._timeout_seconds}s"
+            ) from exc
         except Exception as exc:
             logger.error("gemini_call_failed", error=str(exc))
             raise LLMClientError(f"Falha na chamada Gemini: {exc}") from exc

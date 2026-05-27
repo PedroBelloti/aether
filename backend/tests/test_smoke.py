@@ -21,6 +21,7 @@ import uvicorn
 from aether.memory.models import Episode, Fact
 from aether.server import build_asgi_app
 from aether.shared.types import AetherResponse
+from aether.telemetry import AuditEntry, AuditLogger, MetricsLogger, MetricSummary
 
 
 class FakeOrchestrator:
@@ -64,8 +65,43 @@ class FakeMemory:
         return []
 
 
+class FakeMetricsLogger(MetricsLogger):
+    """Sobrescreve __init__ pra não exigir SqliteStore — não persiste nada."""
+
+    def __init__(self) -> None:
+        pass
+
+    async def increment(
+        self, name: str, value: float = 1.0, tags: dict[str, str] | None = None
+    ) -> None:
+        return None
+
+    async def timing(
+        self, name: str, value_ms: float, tags: dict[str, str] | None = None
+    ) -> None:
+        return None
+
+    async def fetch_summary(
+        self, since_ms: int | None = None
+    ) -> list[MetricSummary]:
+        return []
+
+
+class FakeAuditLogger(AuditLogger):
+    """Idem `FakeMetricsLogger` — stub que não toca SQLite."""
+
+    def __init__(self) -> None:
+        pass
+
+    async def record_audit(self, **_kw: object) -> None:  # type: ignore[override]
+        return None
+
+    async def fetch_recent(self, limit: int = 10) -> list[AuditEntry]:
+        return []
+
+
 def test_app_builds() -> None:
-    app = build_asgi_app(FakeOrchestrator(), FakeMemory())
+    app = build_asgi_app(FakeOrchestrator(), FakeMemory(), FakeMetricsLogger(), FakeAuditLogger())
     assert app is not None
 
 
@@ -87,7 +123,7 @@ async def _run_server(app: Any, host: str, port: int) -> uvicorn.Server:
 
 
 async def test_health_endpoint() -> None:
-    app = build_asgi_app(FakeOrchestrator(), FakeMemory())
+    app = build_asgi_app(FakeOrchestrator(), FakeMemory(), FakeMetricsLogger(), FakeAuditLogger())
     host, port = "127.0.0.1", 8771
     server = await _run_server(app, host, port)
     try:
@@ -102,7 +138,12 @@ async def test_health_endpoint() -> None:
 
 
 async def test_socketio_user_message_roundtrip() -> None:
-    app = build_asgi_app(FakeOrchestrator(response_text="pong"), FakeMemory())
+    app = build_asgi_app(
+        FakeOrchestrator(response_text="pong"),
+        FakeMemory(),
+        FakeMetricsLogger(),
+        FakeAuditLogger(),
+    )
     host, port = "127.0.0.1", 8772
     server = await _run_server(app, host, port)
 
@@ -134,7 +175,7 @@ async def test_socketio_user_message_roundtrip() -> None:
 
 @pytest.mark.parametrize("bad_payload", [{}, {"text": ""}, {"foo": "bar"}])
 async def test_socketio_invalid_payload_returns_error(bad_payload: dict[str, Any]) -> None:
-    app = build_asgi_app(FakeOrchestrator(), FakeMemory())
+    app = build_asgi_app(FakeOrchestrator(), FakeMemory(), FakeMetricsLogger(), FakeAuditLogger())
     host, port = "127.0.0.1", 8773
     server = await _run_server(app, host, port)
 

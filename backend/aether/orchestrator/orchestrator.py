@@ -33,7 +33,7 @@ from aether.orchestrator.session import Session, SessionManager
 from aether.shared.errors import AetherError
 from aether.shared.types import AetherResponse, Register
 from aether.system_control import ISystemControl
-from aether.telemetry import get_logger
+from aether.telemetry import MetricsLogger, get_logger
 from aether.telemetry.audit import AuditLogger
 
 logger = get_logger(__name__)
@@ -61,6 +61,7 @@ class Orchestrator:
         system_control: ISystemControl,
         audit_logger: AuditLogger,
         intent_router: IntentRouter,
+        metrics_logger: MetricsLogger,
         *,
         cognitive_engine_name: str = "gemini",
     ) -> None:
@@ -71,6 +72,7 @@ class Orchestrator:
         self._system_control = system_control
         self._audit_logger = audit_logger
         self._intent_router = intent_router
+        self._metrics_logger = metrics_logger
         self._engine_name = cognitive_engine_name
 
     async def handle_user_message(
@@ -83,7 +85,7 @@ class Orchestrator:
         session = self._sessions.get_or_create(session_id)
         register = self._identity.detect_register(text)
 
-        decision = self._intent_router.classify(text)
+        decision = await self._intent_router.classify(text)
         if isinstance(decision, ShortcutHit):
             return await self._handle_shortcut(
                 decision,
@@ -146,6 +148,14 @@ class Orchestrator:
             cognitive_engine=self._engine_name,
             duration_ms=duration_ms,
         )
+        # N2 e N3 separados em métricas — `via_classifier` distingue.
+        metric_name = (
+            "intent.classifier_hits" if decision.match.via_classifier else "intent.shortcut_hits"
+        )
+        await self._metrics_logger.increment(
+            metric_name,
+            tags={"rule": decision.match.rule_name, "action": spec.kind},
+        )
         await _set_status(on_status_change, "idle")
 
         if success:
@@ -192,6 +202,9 @@ class Orchestrator:
         started_at_ms: int,
         on_status_change: Callable[[str], Awaitable[None]] | None,
     ) -> AetherResponse:
+        await self._metrics_logger.increment("intent.escalated")
+        await self._metrics_logger.increment("intent.main_llm_calls")
+
         # Carrega os facts pra injetar no system prompt. Custo é uma SELECT
         # única no SQLite — poucos facts (<50 esperado em Fase 0).
         facts = await self._memory.get_facts()
@@ -236,6 +249,25 @@ class Orchestrator:
             if cog_output.usage
             else None
         )
+
+        # Métricas LLM. As counters guardam total absoluto; o avg vem do count.
+        if cog_output.usage is not None:
+            await self._metrics_logger.increment(
+                "llm.tokens.input",
+                value=float(cog_output.usage.input_tokens),
+                tags={"engine": self._engine_name},
+            )
+            await self._metrics_logger.increment(
+                "llm.tokens.output",
+                value=float(cog_output.usage.output_tokens),
+                tags={"engine": self._engine_name},
+            )
+        await self._metrics_logger.timing(
+            "llm.latency",
+            value_ms=float(latency_ms),
+            tags={"engine": self._engine_name},
+        )
+
         episode = Episode(
             id=str(uuid.uuid4()),
             session_id=session_id,

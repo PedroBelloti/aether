@@ -23,12 +23,17 @@ class MatchResult:
     `captured` guarda os grupos extraídos pelo regex/heurística ainda como
     strings cruas — a conversão pros tipos finais (int, WindowQuery, etc) é
     responsabilidade do `build_action`.
+
+    `via_classifier=True` significa que o reconhecimento veio do N3 (LLM
+    classifier) em vez do N2 (regex). Usado pelo Orchestrator pra distinguir
+    `intent.shortcut_hits` vs `intent.classifier_hits` nas métricas.
     """
 
     rule_name: str
     confidence: float
     captured: dict[str, str]
     normalized_text: str
+    via_classifier: bool = False
 
 
 # Cada ação concreta vira um dataclass discriminado por `kind`. O Orchestrator

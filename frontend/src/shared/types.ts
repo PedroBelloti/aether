@@ -5,7 +5,9 @@ import type { z } from 'zod';
 import type {
   AetherResponseSchema,
   AetherStatusSchema,
+  AuditItemSchema,
   FactItemSchema,
+  MetricItemSchema,
   RecallItemSchema,
   RegisterSchema,
   StatusKindSchema,
@@ -27,3 +29,5 @@ export type SystemQueryResult = z.infer<typeof SystemQueryResultSchema>;
 export type QueryType = SystemQuery['type'];
 export type FactItem = z.infer<typeof FactItemSchema>;
 export type RecallItem = z.infer<typeof RecallItemSchema>;
+export type MetricItem = z.infer<typeof MetricItemSchema>;
+export type AuditItem = z.infer<typeof AuditItemSchema>;

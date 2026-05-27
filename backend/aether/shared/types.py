@@ -61,13 +61,13 @@ class UserMessage(_FrozenModel):
 
 
 class SystemQuery(_FrozenModel):
-    """Pedido de leitura da memória (evento `system:query`).
+    """Pedido de leitura da memória/telemetry (evento `system:query`).
 
-    Disparado por `:facts` (sem params) e `:recall <q>` (params={"query": ...,
-    "limit": ?}). Slice 5 estende pra `:metrics` e `:audit`.
+    - `facts` / `recall` (Slice 4) lêem da Memory
+    - `metrics` / `audit_recent` (Slice 5) lêem da Telemetry
     """
 
-    type: Literal["facts", "recall"]
+    type: Literal["facts", "recall", "metrics", "audit_recent"]
     params: dict[str, str] = Field(default_factory=dict)
 
 

@@ -1,8 +1,8 @@
 """Handlers de eventos Socket.IO.
 
 Slice 1: delega `user:message` pro Orchestrator (identity + cognition + memory).
-Slice 4: handler `system:query` lê facts e busca episodes diretamente pela
-Memory (não passa pelo Orchestrator — é leitura pura, sem turno de conversa).
+Slice 4: handler `system:query` (facts/recall) lê da Memory direto.
+Slice 5: system:query estende pra metrics + audit_recent (lê da Telemetry).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from aether.shared.types import (
     SystemQueryResult,
     UserMessage,
 )
-from aether.telemetry import get_logger
+from aether.telemetry import AuditLogger, MetricsLogger, get_logger
 
 logger = get_logger(__name__)
 
@@ -31,17 +31,31 @@ _DEFAULT_SESSION_PREFIX = "sio:"
 
 _RECALL_DEFAULT_LIMIT = 5
 _RECALL_MAX_LIMIT = 50
+_AUDIT_DEFAULT_LIMIT = 10
+_AUDIT_MAX_LIMIT = 100
 
 
 def register_handlers(
     sio: socketio.AsyncServer,
     orchestrator: IOrchestrator,
     memory: IMemory,
+    metrics_logger: MetricsLogger,
+    audit_logger: AuditLogger,
 ) -> None:
     """Registra os handlers de eventos no servidor Socket.IO.
 
-    `orchestrator` cuida do turno conversacional; `memory` é injetada
-    diretamente pro handler de `system:query` (leitura sem turno)."""
+    `orchestrator` cuida do turno conversacional; `memory`/`metrics_logger`/
+    `audit_logger` são injetados pra leitura sem turno via `system:query`."""
+
+    async def _emit(event_name: str, payload: dict[str, object], to: str) -> None:
+        """Emit defensivo: cliente pode ter desconectado no meio do turno.
+        Loga warning e segue — não propaga exceção pro handler."""
+        try:
+            await sio.emit(event_name, payload, to=to)
+        except Exception as exc:
+            # `event_name` em vez de `event` pra não colidir com o slot positional
+            # `event` que o structlog reserva pra mensagem principal do log.
+            logger.warning("emit_failed", emitted=event_name, to=to, error=str(exc))
 
     @sio.event
     async def connect(sid: str, environ: dict[str, Any]) -> None:
@@ -58,7 +72,7 @@ def register_handlers(
         except ValidationError as exc:
             logger.warning("invalid_user_message", sid=sid, errors=exc.errors())
             error = SystemError(code="aether.payload.invalid", message="Payload inválido.")
-            await sio.emit("system:error", error.to_wire(), to=sid)
+            await _emit("system:error", error.to_wire(), to=sid)
             return
 
         from typing import cast
@@ -66,10 +80,10 @@ def register_handlers(
         from aether.shared.types import StatusKind
 
         logger.debug("user_message_received", sid=sid, text_len=len(msg.text))
-        await sio.emit("aether:status", AetherStatus(status="thinking").to_wire(), to=sid)
+        await _emit("aether:status", AetherStatus(status="thinking").to_wire(), to=sid)
 
         async def on_status_change(status_str: str) -> None:
-            await sio.emit(
+            await _emit(
                 "aether:status",
                 AetherStatus(status=cast(StatusKind, status_str)).to_wire(),
                 to=sid,
@@ -83,8 +97,8 @@ def register_handlers(
         except AetherError as exc:
             logger.error("orchestrator_error", sid=sid, code=exc.code, error=str(exc))
             error = SystemError(code=exc.code, message=str(exc))
-            await sio.emit("system:error", error.to_wire(), to=sid)
-            await sio.emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
+            await _emit("system:error", error.to_wire(), to=sid)
+            await _emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
             return
         except Exception as exc:
             # Falha inesperada — não vaza stacktrace pro frontend.
@@ -92,12 +106,12 @@ def register_handlers(
             error = SystemError(
                 code="aether.unknown", message="Erro inesperado no servidor."
             )
-            await sio.emit("system:error", error.to_wire(), to=sid)
-            await sio.emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
+            await _emit("system:error", error.to_wire(), to=sid)
+            await _emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
             return
 
-        await sio.emit("aether:response", response.to_wire(), to=sid)
-        await sio.emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
+        await _emit("aether:response", response.to_wire(), to=sid)
+        await _emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
 
     @sio.on("system:query")
     async def on_system_query(sid: str, data: Any) -> None:
@@ -108,54 +122,99 @@ def register_handlers(
             error = SystemError(
                 code="aether.payload.invalid", message="Payload de system:query inválido."
             )
-            await sio.emit("system:error", error.to_wire(), to=sid)
+            await _emit("system:error", error.to_wire(), to=sid)
             return
 
         try:
-            if query.type == "facts":
-                facts = await memory.get_facts()
-                payload: list[dict[str, object]] = [
-                    {
-                        "key": f.key,
-                        "value": f.value,
-                        "category": f.category,
-                        "updated_at": f.updated_at,
-                    }
-                    for f in facts
-                ]
-            else:  # "recall"
-                query_text = query.params.get("query", "").strip()
-                limit = _parse_limit(query.params.get("limit"))
-                episodes = await memory.search_episodes(query_text, limit=limit)
-                payload = [
-                    {
-                        "id": e.id,
-                        "timestamp": e.timestamp,
-                        "user_input": e.user_input,
-                        "aether_response": e.aether_response,
-                        "snippet": e.snippet,
-                    }
-                    for e in episodes
-                ]
+            payload = await _dispatch_query(
+                query, memory=memory, metrics_logger=metrics_logger, audit_logger=audit_logger
+            )
         except Exception as exc:
             logger.exception("system_query_failed", sid=sid, type=query.type, error=str(exc))
             error = SystemError(
                 code="aether.query.failed",
                 message="Falha ao consultar a memória.",
             )
-            await sio.emit("system:error", error.to_wire(), to=sid)
+            await _emit("system:error", error.to_wire(), to=sid)
             return
 
         result = SystemQueryResult(type=query.type, data=payload)
-        await sio.emit("system:query_result", result.to_wire(), to=sid)
+        await _emit("system:query_result", result.to_wire(), to=sid)
 
 
-def _parse_limit(raw: str | None) -> int:
-    """Clamp do `limit` enviado pelo frontend pra [1, _RECALL_MAX_LIMIT]."""
+async def _dispatch_query(
+    query: SystemQuery,
+    *,
+    memory: IMemory,
+    metrics_logger: MetricsLogger,
+    audit_logger: AuditLogger,
+) -> list[dict[str, object]]:
+    if query.type == "facts":
+        facts = await memory.get_facts()
+        return [
+            {
+                "key": f.key,
+                "value": f.value,
+                "category": f.category,
+                "updated_at": f.updated_at,
+            }
+            for f in facts
+        ]
+    if query.type == "recall":
+        query_text = query.params.get("query", "").strip()
+        limit = _clamp_limit(
+            query.params.get("limit"), default=_RECALL_DEFAULT_LIMIT, ceiling=_RECALL_MAX_LIMIT
+        )
+        episodes = await memory.search_episodes(query_text, limit=limit)
+        return [
+            {
+                "id": e.id,
+                "timestamp": e.timestamp,
+                "user_input": e.user_input,
+                "aether_response": e.aether_response,
+                "snippet": e.snippet,
+            }
+            for e in episodes
+        ]
+    if query.type == "metrics":
+        summary = await metrics_logger.fetch_summary()
+        return [
+            {
+                "name": m.name,
+                "type": m.type,
+                "count": m.count,
+                "total": m.total,
+                "avg": m.avg,
+                "min": m.min,
+                "max": m.max,
+            }
+            for m in summary
+        ]
+    # "audit_recent"
+    limit = _clamp_limit(
+        query.params.get("limit"), default=_AUDIT_DEFAULT_LIMIT, ceiling=_AUDIT_MAX_LIMIT
+    )
+    entries = await audit_logger.fetch_recent(limit=limit)
+    return [
+        {
+            "timestamp": e.timestamp,
+            "action_type": e.action_type,
+            "target": e.target,
+            "params": e.params,
+            "success": e.success,
+            "triggered_by": e.triggered_by,
+            "cognitive_engine": e.cognitive_engine,
+            "duration_ms": e.duration_ms,
+        }
+        for e in entries
+    ]
+
+
+def _clamp_limit(raw: str | None, *, default: int, ceiling: int) -> int:
     if raw is None:
-        return _RECALL_DEFAULT_LIMIT
+        return default
     try:
         n = int(raw)
     except ValueError:
-        return _RECALL_DEFAULT_LIMIT
-    return max(1, min(_RECALL_MAX_LIMIT, n))
+        return default
+    return max(1, min(ceiling, n))
