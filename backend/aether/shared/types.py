@@ -71,6 +71,44 @@ class SystemQuery(_FrozenModel):
     params: dict[str, str] = Field(default_factory=dict)
 
 
+# Fase 1 — eventos do canal de voz (ARCHITECTURE §12).
+# Chunks binários (`audio:chunk` FE→BE, `audio:response_chunk` BE→FE) trafegam
+# como `bytes` direto pelo Socket.IO — não passam por pydantic. Aqui ficam só
+# os envelopes JSON (start/interrupt/response_end).
+
+
+class AudioStart(_FrozenModel):
+    """Início de captura no frontend (evento `audio:start`).
+
+    Sample rate e canais informados pelo cliente, mas o backend assume os
+    valores de `Settings.audio_input_sample_rate` se divergir — `arecord` no
+    CLI sempre vai bater com a config.
+    """
+
+    sample_rate: int = Field(default=16_000, ge=8_000, le=48_000)
+    channels: int = Field(default=1, ge=1, le=2)
+    session_id: str | None = None
+
+
+class AudioInterrupt(_FrozenModel):
+    """Usuário cortou a fala da Aether (evento `audio:interrupt`).
+
+    Payload vazio — o sid já identifica a sessão.
+    """
+
+
+class AudioResponseEnd(_FrozenModel):
+    """Fim do turno de voz (evento `audio:response_end`).
+
+    Campos opcionais carregam o transcript bruto pro frontend exibir e
+    métricas de latência grossa pro CLI logar.
+    """
+
+    transcript_in: str | None = None
+    transcript_out: str | None = None
+    latency_ms: int | None = None
+
+
 # --------------------------------------------------------------------------
 # Payloads Backend → Frontend
 # --------------------------------------------------------------------------

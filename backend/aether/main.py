@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
+from aether.cognition.live_audio_client import LiveAudioClient
 from aether.cognition.llm_client import LLMClient
 from aether.identity.persona import Persona
 from aether.intent_router import ALL_RULES, IntentRouter, LLMClassifier
@@ -43,6 +44,12 @@ def _build_components(
         model=settings.gemini_model,
         timeout_seconds=settings.gemini_timeout_seconds,
     )
+    live = LiveAudioClient(
+        api_key=settings.google_api_key,
+        model=settings.gemini_live_model,
+        idle_timeout_seconds=settings.gemini_live_idle_timeout_seconds,
+        input_sample_rate=settings.audio_input_sample_rate,
+    )
     sessions = SessionManager()
     sys_control = LinuxSystemControl()
     audit = AuditLogger(store)
@@ -64,6 +71,7 @@ def _build_components(
         intent_router=intent_router,
         metrics_logger=metrics,
         tomtom_api_key=settings.tomtom_api_key,
+        live_cognition=live,
     )
     return store, memory, metrics, audit, orchestrator
 
@@ -79,6 +87,7 @@ def main() -> None:
         port=settings.backend_port,
         log_level=settings.log_level,
         model=settings.gemini_model,
+        live_model=settings.gemini_live_model,
     )
 
     store, memory, metrics, audit, orchestrator = _build_components(settings)

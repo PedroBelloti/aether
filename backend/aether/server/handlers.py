@@ -17,6 +17,9 @@ from aether.orchestrator.base import IOrchestrator
 from aether.shared.errors import AetherError
 from aether.shared.types import (
     AetherStatus,
+    AudioInterrupt,
+    AudioResponseEnd,
+    AudioStart,
     SystemError,
     SystemQuery,
     SystemQueryResult,
@@ -57,6 +60,13 @@ def register_handlers(
             # `event` que o structlog reserva pra mensagem principal do log.
             logger.warning("emit_failed", emitted=event_name, to=to, error=str(exc))
 
+    async def _emit_bytes(event_name: str, payload: bytes, to: str) -> None:
+        """Variante binária — usada pra `audio:response_chunk` (PCM cru)."""
+        try:
+            await sio.emit(event_name, payload, to=to)
+        except Exception as exc:
+            logger.debug("emit_bytes_failed", emitted=event_name, to=to, error=str(exc))
+
     @sio.event
     async def connect(sid: str, environ: dict[str, Any]) -> None:
         logger.info("client_connected", sid=sid)
@@ -64,6 +74,12 @@ def register_handlers(
     @sio.event
     async def disconnect(sid: str) -> None:
         logger.info("client_disconnected", sid=sid)
+        # Fecha sessão Live se o cliente sumiu no meio de um turno de voz.
+        session_id = f"{_DEFAULT_SESSION_PREFIX}{sid}"
+        try:
+            await orchestrator.handle_audio_close(session_id)
+        except Exception as exc:
+            logger.debug("audio_close_on_disconnect_failed", sid=sid, error=str(exc))
 
     @sio.on("user:message")
     async def on_user_message(sid: str, data: Any) -> None:
@@ -112,6 +128,75 @@ def register_handlers(
 
         await _emit("aether:response", response.to_wire(), to=sid)
         await _emit("aether:status", AetherStatus(status="idle").to_wire(), to=sid)
+
+    @sio.on("audio:start")
+    async def on_audio_start(sid: str, data: Any) -> None:
+        try:
+            payload = AudioStart.model_validate(data or {})
+        except ValidationError as exc:
+            logger.warning("invalid_audio_start", sid=sid, errors=exc.errors())
+            error = SystemError(
+                code="aether.payload.invalid", message="Payload de audio:start inválido."
+            )
+            await _emit("system:error", error.to_wire(), to=sid)
+            return
+
+        session_id = payload.session_id or f"{_DEFAULT_SESSION_PREFIX}{sid}"
+
+        async def on_response_chunk(chunk: bytes) -> None:
+            # Bytes binários trafegam direto pelo Socket.IO — sem envelope JSON.
+            await _emit_bytes("audio:response_chunk", chunk, to=sid)
+
+        async def on_response_end(end: AudioResponseEnd) -> None:
+            await _emit("audio:response_end", end.to_wire(), to=sid)
+
+        try:
+            await orchestrator.handle_audio_start(
+                session_id, payload, on_response_chunk, on_response_end
+            )
+        except AetherError as exc:
+            logger.error("audio_start_failed", sid=sid, code=exc.code, error=str(exc))
+            error = SystemError(code=exc.code, message=str(exc))
+            await _emit("system:error", error.to_wire(), to=sid)
+            return
+        except Exception as exc:
+            logger.exception("audio_start_unexpected", sid=sid, error=str(exc))
+            error = SystemError(
+                code="aether.unknown", message="Erro inesperado ao iniciar canal de voz."
+            )
+            await _emit("system:error", error.to_wire(), to=sid)
+            return
+        # Backend handshake completo: WS Gemini Live aberto, callbacks ligados.
+        # Cliente pode começar a enviar `audio:chunk` agora sem race.
+        await _emit("audio:started", {}, to=sid)
+
+    @sio.on("audio:chunk")
+    async def on_audio_chunk(sid: str, data: Any) -> None:
+        # Socket.IO entrega bytes binários direto. Pydantic não entra aqui —
+        # validação é estrutural (tipo).
+        if not isinstance(data, bytes | bytearray):
+            logger.warning("audio_chunk_wrong_type", sid=sid, type=type(data).__name__)
+            return
+        session_id = f"{_DEFAULT_SESSION_PREFIX}{sid}"
+        try:
+            await orchestrator.handle_audio_chunk(session_id, bytes(data))
+        except Exception as exc:
+            logger.debug("audio_chunk_handler_failed", sid=sid, error=str(exc))
+
+    @sio.on("audio:interrupt")
+    async def on_audio_interrupt(sid: str, data: Any) -> None:
+        # Payload vazio na convenção atual, mas validamos pra falhar barulhento
+        # caso alguém comece a mandar lixo no canal.
+        try:
+            AudioInterrupt.model_validate(data or {})
+        except ValidationError as exc:
+            logger.warning("invalid_audio_interrupt", sid=sid, errors=exc.errors())
+            return
+        session_id = f"{_DEFAULT_SESSION_PREFIX}{sid}"
+        try:
+            await orchestrator.handle_audio_interrupt(session_id)
+        except Exception as exc:
+            logger.debug("audio_interrupt_handler_failed", sid=sid, error=str(exc))
 
     @sio.on("system:query")
     async def on_system_query(sid: str, data: Any) -> None:

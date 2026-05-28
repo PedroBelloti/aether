@@ -45,7 +45,10 @@ OUTPUT_SAMPLE_RATE = 24_000
 OUTPUT_CHANNELS = 1
 OUTPUT_SAMPLE_WIDTH = 2  # bytes
 
-PROMPT_TEXT = "Diga em uma frase curta, em português brasileiro: 'Aether ouvindo, pronto pra falar com você'."
+PROMPT_TEXT = (
+    "Diga em uma frase curta, em português brasileiro: "
+    "'Aether ouvindo, pronto pra falar com você'."
+)
 
 
 def banner(title: str) -> None:
@@ -161,7 +164,7 @@ async def main() -> int:
         ok = await try_live_session(client, model)
         if ok:
             banner(f"3) SUCESSO no modelo: {model}")
-            print(f"Anote este ID no ARCHITECTURE §6.3 / config.\n", flush=True)
+            print("Anote este ID no ARCHITECTURE §6.3 / config.\n", flush=True)
             return 0
 
     print("\nNenhum modelo Live respondeu. Investigar manualmente.", file=sys.stderr)

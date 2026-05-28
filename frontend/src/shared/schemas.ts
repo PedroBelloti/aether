@@ -40,6 +40,29 @@ export const SystemQuerySchema = z.object({
   params: z.record(z.string(), z.string()).default({}),
 });
 
+// Fase 1 — canal de voz (ARCHITECTURE §12 + Sub-slice 1.1).
+// Chunks binários (`audio:chunk` FE→BE, `audio:response_chunk` BE→FE) trafegam
+// como bytes diretos pelo Socket.IO — não passam por zod. Aqui só os envelopes
+// JSON (start, interrupt, response_end).
+
+export const AudioStartSchema = z.object({
+  sample_rate: z.number().int().min(8_000).max(48_000).default(16_000),
+  channels: z.number().int().min(1).max(2).default(1),
+  session_id: z.string().nullable().optional(),
+});
+
+export const AudioInterruptSchema = z.object({}).strict();
+
+// Backend confirma que o WS Gemini Live abriu — cliente deve esperar este
+// evento antes de começar a emitir `audio:chunk` (evita race no handshake).
+export const AudioStartedSchema = z.object({}).strict();
+
+export const AudioResponseEndSchema = z.object({
+  transcript_in: z.string().nullable().optional(),
+  transcript_out: z.string().nullable().optional(),
+  latency_ms: z.number().nullable().optional(),
+});
+
 export const SystemQueryResultSchema = z.object({
   type: z.string(),
   data: z.array(z.record(z.string(), z.unknown())),
