@@ -1,0 +1,1216 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Aether · Mapa de Desenvolvimento · v0</title>
+<style>
+  /* ============================================================
+     Aether Dev Map — v0
+     HTML/CSS puro. Sem JS, sem dependências externas.
+     Estética: poeira estelar, nebula, vidro fosco.
+     ============================================================ */
+
+  :root {
+    --bg-0: #04030d;
+    --bg-1: #07061a;
+    --bg-2: #0c0a26;
+    --ink: #e6e6ff;
+    --ink-soft: #b5b5d9;
+    --ink-mute: #6c6c95;
+    --nebula-violet: #7c3aed;
+    --nebula-magenta: #c026d3;
+    --nebula-cyan: #22d3ee;
+    --nebula-rose: #f472b6;
+    --nebula-amber: #fbbf24;
+    --line: rgba(167, 139, 250, 0.18);
+    --line-soft: rgba(167, 139, 250, 0.08);
+    --card: rgba(16, 12, 38, 0.55);
+    --card-strong: rgba(20, 16, 50, 0.72);
+    --glow-violet: 0 0 20px rgba(124, 58, 237, 0.35);
+    --glow-cyan: 0 0 18px rgba(34, 211, 238, 0.32);
+    --radius: 14px;
+    --maxw: 1180px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-0);
+    color: var(--ink);
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: 0.01em;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ===== Fundo cósmico ===== */
+  .cosmos {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse 60% 50% at 15% 8%, rgba(124, 58, 237, 0.32), transparent 70%),
+      radial-gradient(ellipse 55% 45% at 88% 18%, rgba(192, 38, 211, 0.22), transparent 70%),
+      radial-gradient(ellipse 70% 50% at 50% 95%, rgba(34, 211, 238, 0.18), transparent 75%),
+      radial-gradient(ellipse 40% 30% at 80% 70%, rgba(244, 114, 182, 0.16), transparent 70%),
+      linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 55%, var(--bg-0) 100%);
+  }
+  .stars, .stars::before, .stars::after {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .stars {
+    background-image:
+      radial-gradient(1px 1px at 7% 12%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 14% 78%, #cdd1ff, transparent 60%),
+      radial-gradient(1px 1px at 22% 33%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 31% 8%, #b5b5ff, transparent 60%),
+      radial-gradient(1px 1px at 41% 62%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 49% 25%, #d6b8ff, transparent 60%),
+      radial-gradient(1px 1px at 57% 80%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 66% 18%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 74% 55%, #ffd6ec, transparent 60%),
+      radial-gradient(1px 1px at 82% 33%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 91% 71%, #b8e8ff, transparent 60%),
+      radial-gradient(1px 1px at 96% 22%, #fff, transparent 60%);
+    background-repeat: repeat;
+    background-size: 100vw 100vh;
+    opacity: 0.85;
+    animation: drift 120s linear infinite;
+  }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(-120px, -60px, 0); }
+  }
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.04;
+    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.55) 1px, transparent 0);
+    background-size: 3px 3px;
+  }
+
+  /* ===== Layout ===== */
+  .shell { max-width: var(--maxw); margin: 0 auto; padding: 0 32px 120px; }
+
+  /* ===== Hero ===== */
+  header.hero {
+    padding: 96px 32px 56px;
+    max-width: var(--maxw);
+    margin: 0 auto;
+    text-align: left;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', ui-monospace, 'Fira Code', monospace;
+    font-size: 12px;
+    letter-spacing: 0.4em;
+    color: var(--nebula-cyan);
+    text-transform: uppercase;
+    text-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
+  }
+  h1.title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: clamp(48px, 7vw, 96px);
+    font-weight: 500;
+    line-height: 1.02;
+    margin: 18px 0 8px;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #fff 0%, #d6c4ff 35%, #67e8f9 75%, #f472b6 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 40px rgba(124, 58, 237, 0.15);
+  }
+  .subtitle {
+    font-size: 18px;
+    color: var(--ink-soft);
+    max-width: 720px;
+    margin: 0 0 32px;
+  }
+  .meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.08);
+    color: var(--ink-soft);
+  }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nebula-cyan); box-shadow: 0 0 8px var(--nebula-cyan); }
+  .pill.amber .dot { background: var(--nebula-amber); box-shadow: 0 0 8px var(--nebula-amber); }
+  .pill.rose .dot { background: var(--nebula-rose); box-shadow: 0 0 8px var(--nebula-rose); }
+  .pill.violet .dot { background: var(--nebula-violet); box-shadow: 0 0 8px var(--nebula-violet); }
+
+  /* ===== Nav lateral fixa (TOC) ===== */
+  .toc {
+    position: fixed;
+    top: 32px;
+    right: 24px;
+    z-index: 10;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(8, 6, 24, 0.78);
+    backdrop-filter: blur(10px);
+    max-width: 200px;
+  }
+  .toc-label { color: var(--nebula-cyan); letter-spacing: 0.2em; font-size: 9px; margin-bottom: 8px; }
+  .toc ol { list-style: none; padding: 0; margin: 0; counter-reset: toc; }
+  .toc li { counter-increment: toc; }
+  .toc a {
+    display: block;
+    padding: 3px 0;
+    color: var(--ink-mute);
+    text-decoration: none;
+    border-left: 2px solid transparent;
+    padding-left: 8px;
+    transition: color .2s, border-color .2s;
+  }
+  .toc a:hover { color: var(--ink); border-left-color: var(--nebula-magenta); }
+  .toc a::before { content: counter(toc, decimal-leading-zero) " · "; color: var(--ink-mute); }
+  @media (max-width: 1280px) { .toc { display: none; } }
+
+  /* ===== Sections ===== */
+  section.section {
+    padding: 64px 0 24px;
+    border-top: 1px solid var(--line-soft);
+  }
+  section.section:first-of-type { border-top: none; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .section-num {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--nebula-magenta);
+    letter-spacing: 0.3em;
+    text-shadow: 0 0 10px rgba(192, 38, 211, 0.4);
+  }
+  h2.section-title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 32px;
+    font-weight: 500;
+    margin: 0;
+    letter-spacing: -0.01em;
+    color: #f0f0ff;
+  }
+  .section-lead { color: var(--ink-soft); max-width: 760px; margin: -12px 0 28px; }
+
+  h3 {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-weight: 500;
+    font-size: 18px;
+    margin: 28px 0 8px;
+    color: #e8e0ff;
+  }
+
+  p, li { color: var(--ink-soft); }
+  strong { color: var(--ink); font-weight: 600; }
+  code, .mono {
+    font-family: 'JetBrains Mono', ui-monospace, 'Fira Code', monospace;
+    font-size: 0.88em;
+    color: #d6b8ff;
+    background: rgba(124, 58, 237, 0.1);
+    border: 1px solid var(--line-soft);
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  /* ===== Grid / cards ===== */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 22px 22px 20px;
+    backdrop-filter: blur(8px);
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0;
+    height: 1px; width: 100%;
+    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.6), transparent);
+  }
+  .card h3 { margin-top: 0; }
+  .card .kicker {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--nebula-cyan);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .card .kv {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11.5px;
+    color: var(--ink-mute);
+    line-height: 1.9;
+    border-top: 1px dashed var(--line-soft);
+    padding-top: 12px;
+    margin-top: 16px;
+  }
+  .card .kv b { color: var(--ink); font-weight: 600; }
+  .card ul { padding-left: 18px; margin: 6px 0 0; }
+  .card ul li { margin: 4px 0; }
+
+  /* ===== Neural map ASCII-ish ===== */
+  .neural {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card-strong);
+    padding: 28px 26px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12.5px;
+    line-height: 1.85;
+    color: var(--ink-soft);
+    white-space: pre;
+    box-shadow: var(--glow-violet);
+  }
+  .neural .h { color: var(--nebula-cyan); }
+  .neural .m { color: var(--nebula-magenta); }
+  .neural .v { color: var(--nebula-violet); }
+  .neural .r { color: var(--nebula-rose); }
+  .neural .a { color: var(--nebula-amber); }
+  .neural .mu { color: var(--ink-mute); }
+
+  /* ===== Tabela ===== */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top;
+  }
+  th {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--nebula-cyan);
+    font-weight: 500;
+    border-bottom: 1px solid var(--line);
+  }
+  td.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #d6b8ff; }
+  td .arrow { color: var(--nebula-magenta); }
+
+  /* ===== Can / Cannot ===== */
+  .duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 800px) { .duo { grid-template-columns: 1fr; } }
+  .can, .cant {
+    border-radius: var(--radius);
+    padding: 22px;
+    border: 1px solid var(--line);
+    background: var(--card);
+  }
+  .can { border-left: 2px solid var(--nebula-cyan); box-shadow: var(--glow-cyan); }
+  .cant { border-left: 2px solid var(--nebula-rose); }
+  .can h3 { color: var(--nebula-cyan); }
+  .cant h3 { color: var(--nebula-rose); }
+  .can ul, .cant ul { padding-left: 18px; margin: 8px 0 0; }
+  .can li, .cant li { margin: 6px 0; }
+  .can li::marker { color: var(--nebula-cyan); }
+  .cant li::marker { color: var(--nebula-rose); }
+
+  /* ===== Stack pills ===== */
+  .stack-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 6px 0 14px;
+  }
+  .stack-row .tag {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(124, 58, 237, 0.12);
+    border: 1px solid var(--line);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  .stack-row .tag .v { color: var(--nebula-cyan); margin-left: 6px; }
+
+  /* ===== SQL block ===== */
+  pre.sql {
+    background: rgba(4, 3, 13, 0.7);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #d6b8ff;
+    line-height: 1.7;
+  }
+  pre.sql .kw { color: var(--nebula-cyan); }
+  pre.sql .ty { color: var(--nebula-amber); }
+  pre.sql .cm { color: var(--ink-mute); }
+  pre.sql .id { color: #f0f0ff; }
+
+  /* ===== Footer ===== */
+  footer {
+    margin-top: 80px;
+    padding: 40px 0;
+    border-top: 1px solid var(--line-soft);
+    text-align: center;
+    color: var(--ink-mute);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+  }
+
+  /* ===== Metric counters ===== */
+  .counters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin: 8px 0 24px;
+  }
+  .counter {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 16px;
+    background: var(--card);
+    text-align: center;
+  }
+  .counter .num {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 34px;
+    font-weight: 500;
+    color: #fff;
+    background: linear-gradient(135deg, #fff 0%, #67e8f9 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .counter .lbl {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    color: var(--ink-mute);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="cosmos"></div>
+<div class="stars"></div>
+<div class="grain"></div>
+
+<nav class="toc" aria-label="Sumário">
+  <div class="toc-label">MAPA</div>
+  <ol>
+    <li><a href="#vg">Visão Geral</a></li>
+    <li><a href="#mn">Mapa Neural</a></li>
+    <li><a href="#ac">Arquitetura</a></li>
+    <li><a href="#md">Módulos</a></li>
+    <li><a href="#tl">Tools do Gemini</a></li>
+    <li><a href="#ir">Intent Router</a></li>
+    <li><a href="#ps">Persistência</a></li>
+    <li><a href="#pr">Protocolo Socket.IO</a></li>
+    <li><a href="#st">Stack</a></li>
+    <li><a href="#cp">Capacidades</a></li>
+    <li><a href="#lm">Limitações</a></li>
+    <li><a href="#mt">Métricas</a></li>
+    <li><a href="#ex">Pontos de Extensão</a></li>
+    <li><a href="#gl">Glossário</a></li>
+  </ol>
+</nav>
+
+<header class="hero">
+  <div class="eyebrow">AETHER · DEV MAP · v0</div>
+  <h1 class="title">Mapa de Desenvolvimento</h1>
+  <p class="subtitle">
+    Snapshot técnico do estado atual da Aether — antes da Fase 1 (voz). Documento de referência
+    pra comparar evolução fase a fase. Cada versão deste mapa congela o que ela pode, o que não pode,
+    como pensa e como está cabeada.
+  </p>
+  <div class="meta-strip">
+    <span class="pill"><span class="dot"></span>Versão do mapa <b>&nbsp;v0</b></span>
+    <span class="pill violet"><span class="dot"></span>Tag de código <b>&nbsp;v0.7.0</b></span>
+    <span class="pill amber"><span class="dot"></span>Fase <b>&nbsp;0 (texto) — fechada</b></span>
+    <span class="pill rose"><span class="dot"></span>Próxima <b>&nbsp;Fase 1 — Voz / Gemini Live</b></span>
+    <span class="pill"><span class="dot"></span>Data <b>&nbsp;2026-05-27</b></span>
+    <span class="pill"><span class="dot"></span>Branch <b>&nbsp;main</b></span>
+  </div>
+</header>
+
+<div class="shell">
+
+<!-- ===================== 01. VISÃO GERAL ===================== -->
+<section class="section" id="vg">
+  <div class="section-head">
+    <span class="section-num">01</span>
+    <h2 class="section-title">Visão Geral</h2>
+  </div>
+  <p class="section-lead">
+    Aether é um assistente virtual local, single-engine, com persona feminina, rodando em Fedora KDE Plasma.
+    Texto via CLI TypeScript (Fase 0). Motor cognitivo único: Gemini 2.5 Flash, com classificador leve no
+    Intent Router N3. Tudo orquestrado por um backend Python assíncrono.
+  </p>
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">Identidade</div>
+      <h3>Aether</h3>
+      <p>Mulher jovem, carismática. Dois registros tonais (<code>technical</code>, <code>casual</code>) ativados por contexto.
+      Persona definida em markdown, injetada como system prompt no Gemini.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Motor</div>
+      <h3>Gemini single-engine</h3>
+      <p>Modelo principal: <code>gemini-2.5-flash</code> (texto, tool use nativo).
+      Modelo classificador: <code>gemini-flash-lite</code> (N3 do Intent Router, decide rota com 1 token de output).</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Topologia</div>
+      <h3>Cliente burro · backend forte</h3>
+      <p>Frontend só faz IO + display + parsing zod. Toda lógica viva no backend.
+      Comunicação por Socket.IO sobre WebSocket. Persistência SQLite local.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Bundle atual</div>
+      <h3>v0.7.0 — Ambient Awareness</h3>
+      <p>Última grande adição: 4 tools de leitura do ambiente (terminal posicionado, ping de rede, status de hardware, clima)
+      + injeção de contexto temporal (hora, SO, display) no system prompt.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 02. MAPA NEURAL ===================== -->
+<section class="section" id="mn">
+  <div class="section-head">
+    <span class="section-num">02</span>
+    <h2 class="section-title">Mapa Neural — fluxo cognitivo</h2>
+  </div>
+  <p class="section-lead">
+    O caminho que um input do Belloti percorre desde a tecla até a resposta. Cada parada é uma chance
+    de filtrar antes do LLM caro — o Intent Router escala em 3 níveis pra economizar tokens.
+  </p>
+
+<div class="neural">
+<span class="mu">         ┌─────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">         │</span>  <span class="h">CLI TypeScript</span> · readline + chalk · <span class="mu">stdin →</span>                       <span class="mu">│</span>
+<span class="mu">         └─────────────────────────────────────────────────────────────────┘</span>
+                                  │
+                  <span class="v">┌───────────────┴───────────────┐</span>
+                  ▼                               ▼
+        <span class="r">[N1 local · `:`]</span>            socket.emit <span class="h">user:message</span>
+        consome :help :clear :exit                │
+        sem rede, sem tokens                      ▼
+                                  ┌──────────────────────────────┐
+                                  │  <span class="h">Server · Socket.IO handler</span>  │
+                                  └──────────────┬───────────────┘
+                                                 ▼
+                                  ┌──────────────────────────────┐
+                                  │     <span class="m">Orchestrator.handle</span>      │
+                                  │       (Session + state)       │
+                                  └──────────────┬───────────────┘
+                                                 ▼
+                  ┌──────────────────────────────────────────────────┐
+                  │            <span class="v">Intent Router (3 níveis)</span>            │
+                  │ ──────────────────────────────────────────────── │
+                  │ <span class="r">N1</span> já consumido no frontend (cmds `:`)        │
+                  │ <span class="a">N2</span> regex/pattern · 7+ regras  · cache LRU     │
+                  │ <span class="h">N3</span> LLM classifier <span class="mu">(gemini-flash-lite)</span>         │
+                  └──────────────┬───────────────────────────────────┘
+                  ┌──────────────┴─────────────────┐
+            <span class="a">hit (action)</span>                       <span class="h">escala (conversation)</span>
+                  │                                 │
+                  ▼                                 ▼
+        ┌────────────────────┐         ┌──────────────────────────────┐
+        │ <span class="a">SystemControl</span>      │         │   <span class="v">Cognition (Gemini main)</span>     │
+        │ open_app / focus / │         │ PromptBuilder + LLMClient    │
+        │ desktop / file…    │         │ generate_content_stream      │
+        └────────┬───────────┘         └──────────────┬───────────────┘
+                  │                                   │
+                  │                       ┌───────────┴────────────┐
+                  │                       ▼                        ▼
+                  │            <span class="m">tool_calls</span> ▶ exec     <span class="h">text streaming</span>
+                  │            (SystemControl /            │
+                  │             Memory / Ambient)          │
+                  │                       │                │
+                  ▼                       ▼                ▼
+        ┌──────────────────────────────────────────────────────────────┐
+        │   <span class="m">Memory</span> · <span class="r">record_episode</span> · <span class="r">facts</span> · <span class="r">FTS5</span> · <span class="r">audit_log</span>           │
+        └──────────────────────────────────────────────────────────────┘
+                                  │
+                                  ▼
+                  socket.emit <span class="h">aether:response</span> + <span class="h">aether:status</span> + <span class="h">aether:action</span>
+                                  │
+                                  ▼
+                          <span class="h">CLI render</span> (ConsoleFormatter)
+</div>
+
+  <h3>Como ler</h3>
+  <ul>
+    <li><strong>Filtragem progressiva</strong>: N1 é instantâneo (frontend, sem rede). N2 é local no backend (regex em ~1ms). N3 é uma chamada barata. Só sobra pro Gemini principal o que é genuinamente conversacional ou composto.</li>
+    <li><strong>Tool calling</strong> só acontece quando o Gemini principal entra em cena. Comandos óbvios como <code>abre firefox</code> são intercepted no N2 e disparam <code>SystemControl.open_app("firefox")</code> direto, com zero tokens.</li>
+    <li><strong>Auditoria</strong>: toda ação efetiva passa por <code>AuditLogger.record_audit(...)</code> antes de retornar. Tabela <code>audit_log</code> guarda quem disparou (regra ou LLM) e o resultado.</li>
+  </ul>
+</section>
+
+<!-- ===================== 03. ARQUITETURA EM CAMADAS ===================== -->
+<section class="section" id="ac">
+  <div class="section-head">
+    <span class="section-num">03</span>
+    <h2 class="section-title">Arquitetura em camadas</h2>
+  </div>
+  <p class="section-lead">
+    Módulos não se falam diretamente — tudo passa pelo Orchestrator. Interfaces são <code>Protocol</code> do <code>typing</code>.
+    Sem singletons globais; dependências injetadas no construtor. Componentes montados em <code>main._build_components</code>.
+  </p>
+
+<div class="neural">
+<span class="mu">┌─────────────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">│</span>                          <span class="h">FRONTEND · TypeScript</span>                          <span class="mu">│</span>
+<span class="mu">│</span>  main.ts · Repl · SocketClient · ConsoleFormatter · special-commands     <span class="mu">│</span>
+<span class="mu">└────────────────────────────────────┬────────────────────────────────────┘</span>
+                                       │  Socket.IO (WebSocket)
+                                       ▼
+<span class="mu">┌─────────────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">│</span>     <span class="v">SERVER</span>  ·  socketio.AsyncServer  ·  handlers · build_asgi_app       <span class="mu">│</span>
+<span class="mu">└────────────────────────────────────┬────────────────────────────────────┘</span>
+                                       │
+                                       ▼
+<span class="mu">┌─────────────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">│</span>                   <span class="m">ORCHESTRATOR</span>  ·  Session · estado volátil              <span class="mu">│</span>
+<span class="mu">└──┬───────────┬───────────┬────────────┬──────────────┬──────────────────┘</span>
+   │           │           │            │              │
+   ▼           ▼           ▼            ▼              ▼
+<span class="a">IntentR</span>    <span class="r">Identity</span>   <span class="h">Cognition</span>    <span class="v">SystemCtrl</span>     <span class="m">Memory</span> + <span class="m">Telemetry</span>
+N1/N2/N3   Persona    LLMClient    LinuxSysCtrl    SqliteStore (aiosqlite)
+cache LRU  prompts/   tools.py     Konsole/KDE     facts · episodes · FTS5
+           registers  Ambient (4)  wmctrl/xdg-open audit_log · metrics
+</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">Princípios</div>
+      <ul>
+        <li>Cliente burro, backend a única fonte da verdade.</li>
+        <li>Interface explícita por módulo (<code>Protocol</code>).</li>
+        <li>Async-first em todo IO.</li>
+        <li>Pydantic em fronteiras (input usuário, payloads, IO disco).</li>
+        <li>Logs estruturados via <code>structlog</code>, nunca <code>print()</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="kicker">Composição</div>
+      <ul>
+        <li>Componentes montados em <code>main._build_components(settings)</code>.</li>
+        <li>Lifespan FastAPI conecta <code>SqliteStore</code> antes do servidor aceitar.</li>
+        <li>Orchestrator recebe: identity, llm, classifier, memory, audit, metrics, sys_control, sessions, intent_router.</li>
+        <li>Handlers Socket.IO recebem o <code>IOrchestrator</code> via <code>register_handlers(sio, orchestrator)</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="kicker">Imutabilidade</div>
+      <ul>
+        <li>Todos os payloads herdam de <code>_FrozenModel</code> (<code>frozen=True</code>, <code>extra="forbid"</code>).</li>
+        <li><code>.to_wire()</code> serializa com <code>by_alias=True</code> pra respeitar aliases (ex.: <code>register_</code> → <code>register</code>).</li>
+        <li>Schemas zod no frontend espelham 1:1.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 04. MÓDULOS DETALHADOS ===================== -->
+<section class="section" id="md">
+  <div class="section-head">
+    <span class="section-num">04</span>
+    <h2 class="section-title">Módulos · detalhamento</h2>
+  </div>
+  <p class="section-lead">
+    Cada card lista responsabilidade, arquivos-chave, LOC e interface pública. Use isso como índice
+    rápido de "onde isso vive".
+  </p>
+
+  <div class="grid">
+
+    <div class="card">
+      <div class="kicker">backend · entrypoint</div>
+      <h3>main.py</h3>
+      <p>Bootstrap. Lê <code>Settings</code>, valida API key, monta todos os componentes, cria FastAPI com lifespan,
+      monta ASGI Socket.IO, chama <code>uvicorn.run</code>.</p>
+      <div class="kv">
+        <b>arquivo</b> aether/main.py<br>
+        <b>função-chave</b> <code>_build_components(settings)</code><br>
+        <b>host/port</b> <code>backend_host</code>:<code>backend_port</code> (default 127.0.0.1:8765)
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · transport</div>
+      <h3>Server</h3>
+      <p>Wrapper FastAPI + <code>socketio.AsyncASGIApp</code>. Registra handlers tipados via pydantic. Valida
+      payloads na fronteira, emite <code>system:error</code> em payload inválido.</p>
+      <div class="kv">
+        <b>diretório</b> aether/server/<br>
+        <b>eventos in</b> connect · disconnect · <code>user:message</code> · <code>system:query</code><br>
+        <b>eventos out</b> <code>aether:response</code> · <code>aether:status</code> · <code>aether:action</code> · <code>system:query_result</code> · <code>system:error</code>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · cérebro</div>
+      <h3>Orchestrator</h3>
+      <p>Recebe <code>handle_user_message(text, session_id)</code>, decide rota via IntentRouter, executa ações
+      ou chama Cognition, persiste episódio em Memory, retorna <code>AetherResponse</code>.</p>
+      <div class="kv">
+        <b>arquivos</b> orchestrator/orchestrator.py · session.py<br>
+        <b>LOC</b> ~470 (orchestrator) + sessions<br>
+        <b>interface</b> <code>IOrchestrator</code>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · cognition</div>
+      <h3>Cognition</h3>
+      <p>LLMClient (wrapper <code>google-genai</code>), PromptBuilder (system+history+memory+runtime+tools),
+      ResponseParser (texto + tool_calls), tools.py (16 declarações de função).</p>
+      <div class="kv">
+        <b>diretório</b> aether/cognition/<br>
+        <b>LOC</b> 955 (tools=750, llm_client=83, parser=38, prompt_builder=23, base=49)<br>
+        <b>modelo</b> <code>gemini-2.5-flash</code> · streaming
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · persona</div>
+      <h3>Identity</h3>
+      <p>Persona carrega 4 markdowns (<code>system_base</code>, <code>register_technical</code>, <code>register_casual</code>,
+      <code>gemini_text_addendum</code>), monta system prompt por registro, formata confirmações/erros sem LLM.</p>
+      <div class="kv">
+        <b>diretório</b> aether/identity/<br>
+        <b>arquivos</b> persona.py · register_detector.py · responses.py · prompts/*.md<br>
+        <b>registros</b> <code>technical</code> · <code>casual</code>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · intent</div>
+      <h3>Intent Router</h3>
+      <p>3 níveis. N1 é o frontend (<code>:</code>). N2 são regras regex normalizadas (NFC + lowercase + strip pontuação)
+      com cache LRU. N3 escalonamento via <code>LLMClassifier</code> (modelo lite, 1-token decision).</p>
+      <div class="kv">
+        <b>diretório</b> aether/intent_router/<br>
+        <b>LOC</b> ~807 (rules=291, llm_classifier=170, router=135, base=120, cache=49)<br>
+        <b>cache</b> normalized text → MatchResult (LRU)
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · memória</div>
+      <h3>Memory</h3>
+      <p>Camada sobre SqliteStore. 3 tabelas: <code>facts</code> (kv categorizado), <code>episodes</code> (append-only por sessão),
+      <code>episodes_fts</code> (FTS5 sincronizado por triggers). Sem ORM.</p>
+      <div class="kv">
+        <b>diretório</b> aether/memory/<br>
+        <b>store</b> aiosqlite · <code>~/.aether/data/aether.db</code><br>
+        <b>migrations</b> 001_initial · 002_audit · 003_facts_and_fts
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · braço</div>
+      <h3>System Control</h3>
+      <p>Implementação Linux: invoca <code>wmctrl</code>, <code>xdg-open</code>, <code>gtk-launch</code>, <code>qdbus</code>.
+      Sem D-Bus nativo ainda (decisão de simplicidade). Cada ação retorna <code>ActionResult</code>.</p>
+      <div class="kv">
+        <b>diretório</b> aether/system_control/<br>
+        <b>capacidades</b> open_app · close_app · open_url · open_file · list/focus/close_window · switch_desktop<br>
+        <b>desktop</b> KDE Plasma / X11
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · sensores</div>
+      <h3>Ambient Awareness (v0.7.0)</h3>
+      <p>Adições de leitura do ambiente expostas como tools do Gemini. Não roda em loop; só sob demanda.
+      Também injeta contexto temporal (hora, SO, display) direto no system prompt em todo turno.</p>
+      <div class="kv">
+        <b>tools</b> open_terminal_at · check_network · get_system_status · get_weather<br>
+        <b>clima</b> Open-Meteo (sem chave)<br>
+        <b>rede</b> TCP probe 8.8.8.8:53, timeout 1s
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · observabilidade</div>
+      <h3>Telemetry</h3>
+      <p>Logger structlog JSON. AuditLogger grava <code>audit_log</code>. MetricsLogger grava <code>metrics</code>.
+      Métricas-chave: <code>intent.shortcut_hits</code>, <code>intent.classifier_hits</code>, <code>intent.main_llm_calls</code>,
+      <code>llm.tokens.input/output</code>, <code>llm.latency</code>.</p>
+      <div class="kv">
+        <b>diretório</b> aether/telemetry/<br>
+        <b>logger</b> structlog JSON renderer<br>
+        <b>persistência</b> SqliteStore via INSERT direto
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">frontend · CLI</div>
+      <h3>Frontend TypeScript</h3>
+      <p>Cliente burro. <code>main.ts</code> compõe Repl + SocketClient + ConsoleFormatter. Especiais com prefixo
+      <code>:</code> consumidos local. Banner cósmico ANSI no boot. Validação zod em todo evento recebido.</p>
+      <div class="kv">
+        <b>diretório</b> frontend/src/<br>
+        <b>LOC</b> 808 em 9 arquivos TS<br>
+        <b>deps</b> chalk · socket.io-client · zod
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">shared</div>
+      <h3>Tipos compartilhados</h3>
+      <p><code>aether/shared/types.py</code> (pydantic) ↔ <code>frontend/src/shared/schemas.ts</code> (zod). Devem caminhar juntos.
+      Tipos cross-module aqui; tipos de um módulo no seu próprio <code>base.py</code>.</p>
+      <div class="kv">
+        <b>backend</b> shared/types.py · shared/config.py · shared/errors.py · shared/logging.py<br>
+        <b>frontend</b> shared/types.ts · shared/schemas.ts
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ===================== 05. TOOLS ===================== -->
+<section class="section" id="tl">
+  <div class="section-head">
+    <span class="section-num">05</span>
+    <h2 class="section-title">Tools registradas no Gemini</h2>
+  </div>
+  <p class="section-lead">
+    Function calling do Gemini 2.5 Flash. Cada uma vira uma <code>FunctionDeclaration</code> entregue ao modelo.
+    Quando o Gemini decide chamar, o Orchestrator executa, registra em <code>audit_log</code>, devolve o
+    resultado pro próprio Gemini que então redige a resposta final.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Grupo</th><th>Tool</th><th>Efeito</th><th>Trigger típico</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>System</td><td class="mono">open_app(name)</td><td>Lança aplicação por nome</td><td>"abre o spotify"</td></tr>
+      <tr><td>System</td><td class="mono">close_app(name)</td><td>Encerra aplicação</td><td>"fecha o slack"</td></tr>
+      <tr><td>System</td><td class="mono">open_url(url)</td><td>Abre URL no browser default</td><td>"manda no navegador o github"</td></tr>
+      <tr><td>System</td><td class="mono">open_file(path)</td><td>Abre arquivo/pasta no app default</td><td>"abre o readme do aether"</td></tr>
+      <tr><td>System</td><td class="mono">list_windows()</td><td>Lista janelas via wmctrl</td><td>"que janelas tão abertas?"</td></tr>
+      <tr><td>System</td><td class="mono">focus_window(query)</td><td>Foca janela por título</td><td>"foca no zen"</td></tr>
+      <tr><td>System</td><td class="mono">close_window(query)</td><td>Fecha janela específica</td><td>"fecha a janela do whatsapp"</td></tr>
+      <tr><td>System</td><td class="mono">switch_desktop(n)</td><td>Troca virtual desktop</td><td>"vai pra desktop 2"</td></tr>
+      <tr><td>Memory</td><td class="mono">remember_fact(key,value,category)</td><td>Salva fact estável</td><td>"lembra que minha cidade é Curitiba"</td></tr>
+      <tr><td>Memory</td><td class="mono">forget_fact(key)</td><td>Remove fact</td><td>"esquece o que falei sobre X"</td></tr>
+      <tr><td>Ambient</td><td class="mono">open_terminal_at(path)</td><td>Konsole posicionado em diretório</td><td>"abre terminal no projeto aether"</td></tr>
+      <tr><td>Ambient</td><td class="mono">check_network()</td><td>TCP probe 8.8.8.8:53</td><td>"tô online?"</td></tr>
+      <tr><td>Ambient</td><td class="mono">get_system_status()</td><td>Bateria/memória/load</td><td>"como tá a máquina?"</td></tr>
+      <tr><td>Ambient</td><td class="mono">get_weather(city)</td><td>Open-Meteo, sem chave</td><td>"como tá o tempo?"</td></tr>
+      <tr><td>Traffic</td><td class="mono">show_traffic_map(o,d)</td><td>Visualização de trânsito</td><td>"como tá o trânsito até o trabalho?"</td></tr>
+      <tr><td>Traffic</td><td class="mono">get_traffic_info(o,d)</td><td>Tempo livre vs com trânsito</td><td>"quanto tempo até o aeroporto agora?"</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== 06. INTENT ROUTER ===================== -->
+<section class="section" id="ir">
+  <div class="section-head">
+    <span class="section-num">06</span>
+    <h2 class="section-title">Intent Router · 3 níveis</h2>
+  </div>
+  <p class="section-lead">
+    Antes de qualquer LLM principal, o Router tenta resolver o input com filtros baratos.
+    Cada nível tem custo crescente em latência/tokens.
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">N1 · frontend, sem rede</div>
+      <h3>Comandos especiais <code>:</code></h3>
+      <p>Em <code>special-commands.ts</code>. Consome <code>:help</code>, <code>:clear</code>, <code>:exit</code> sem
+      tocar o backend. Stubs listados pros futuros (<code>:facts</code>, <code>:recall</code>, <code>:metrics</code>, <code>:audit recent</code>).</p>
+      <div class="kv"><b>latência</b> &lt;1ms · <b>tokens</b> 0</div>
+    </div>
+    <div class="card">
+      <div class="kicker">N2 · regex + cache</div>
+      <h3>Pattern matching</h3>
+      <p>~7 regras em <code>rules.py</code>. Normalização: NFC + lowercase + strip de pontuação terminal. Cada regra retorna
+      <code>MatchResult(confidence, action)</code>. Threshold default 0.85. Cache LRU sobre o texto normalizado.</p>
+      <div class="kv"><b>latência</b> ~1ms · <b>tokens</b> 0 · <b>ex.</b> "abre firefox" → <code>open_app("firefox")</code></div>
+    </div>
+    <div class="card">
+      <div class="kicker">N3 · classifier</div>
+      <h3>LLMClassifier</h3>
+      <p><code>gemini-flash-lite</code> com prompt minúsculo. Output: 1 label (<code>action</code> | <code>conversation</code>) + confidence.
+      Threshold configurável. Acima do threshold: ainda escala pro Gemini principal (para tool use real), mas a métrica é registrada.</p>
+      <div class="kv"><b>latência</b> ~200ms · <b>tokens</b> baixíssimos · <b>fallback</b> Gemini main</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 07. PERSISTÊNCIA ===================== -->
+<section class="section" id="ps">
+  <div class="section-head">
+    <span class="section-num">07</span>
+    <h2 class="section-title">Persistência · SQLite local</h2>
+  </div>
+  <p class="section-lead">
+    Tudo num arquivo só: <code>data/aether.db</code>. 3 migrations aplicadas. Sem ORM — pydantic na fronteira,
+    queries SQL diretas via aiosqlite. FTS5 ativado pra busca em episódios.
+  </p>
+
+<pre class="sql">
+<span class="cm">-- 001_initial.sql · Slice 1</span>
+<span class="kw">CREATE TABLE</span> <span class="id">episodes</span> (
+  id <span class="ty">TEXT PRIMARY KEY</span>,
+  session_id <span class="ty">TEXT NOT NULL</span>,
+  timestamp <span class="ty">INTEGER NOT NULL</span>,
+  cognitive_engine <span class="ty">TEXT NOT NULL</span>,    <span class="cm">-- 'gemini' (forward-compat)</span>
+  input_modality <span class="ty">TEXT NOT NULL</span>,      <span class="cm">-- 'text' | 'voice'</span>
+  user_input <span class="ty">TEXT NOT NULL</span>,
+  aether_response <span class="ty">TEXT NOT NULL</span>,
+  intent_type <span class="ty">TEXT</span>,
+  tokens_used <span class="ty">INTEGER</span>,
+  latency_ms <span class="ty">INTEGER</span>
+);
+
+<span class="cm">-- 002_audit.sql · Slice 2</span>
+<span class="kw">CREATE TABLE</span> <span class="id">audit_log</span> (
+  id <span class="ty">INTEGER PRIMARY KEY AUTOINCREMENT</span>,
+  timestamp <span class="ty">INTEGER NOT NULL</span>,
+  action_type <span class="ty">TEXT NOT NULL</span>,
+  target <span class="ty">TEXT</span>,
+  params_json <span class="ty">TEXT</span>,
+  success <span class="ty">INTEGER NOT NULL</span>,
+  triggered_by <span class="ty">TEXT NOT NULL</span>,        <span class="cm">-- 'rule_&lt;name&gt;' | 'llm_tool_use'</span>
+  cognitive_engine_at_time <span class="ty">TEXT</span>,
+  duration_ms <span class="ty">INTEGER</span>
+);
+
+<span class="cm">-- 003_facts_and_fts.sql · Slice 4</span>
+<span class="kw">CREATE TABLE</span> <span class="id">facts</span> (
+  key <span class="ty">TEXT PRIMARY KEY</span>,
+  value <span class="ty">TEXT NOT NULL</span>,
+  category <span class="ty">TEXT NOT NULL</span>,
+  updated_at <span class="ty">INTEGER NOT NULL</span>
+);
+<span class="kw">CREATE VIRTUAL TABLE</span> <span class="id">episodes_fts</span> <span class="kw">USING</span> <span class="ty">fts5</span>(
+  user_input, aether_response,
+  content=<span class="id">'episodes'</span>, content_rowid=<span class="id">'rowid'</span>
+);
+<span class="cm">-- + triggers de sync INSERT/DELETE/UPDATE</span>
+</pre>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">metrics</div>
+      <h3>Tabela metrics</h3>
+      <p>Counter/timing genérico. Insert por <code>MetricsLogger</code>. Útil pra <code>:metrics</code> futuro e análise de
+      taxa de short-circuit do Intent Router.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">princípio</div>
+      <h3>Linha do tempo única</h3>
+      <p>Episodes é independente do motor cognitivo e da modalidade — quando voz entrar (Fase 1+), tudo continua
+      na mesma tabela, só muda <code>input_modality</code>. Aether pode buscar "o que falamos por voz ontem" estando
+      no texto hoje.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 08. PROTOCOLO ===================== -->
+<section class="section" id="pr">
+  <div class="section-head">
+    <span class="section-num">08</span>
+    <h2 class="section-title">Protocolo Socket.IO</h2>
+  </div>
+  <p class="section-lead">
+    Todos os eventos ativos na Fase 0. Payloads validados via pydantic no backend e zod no frontend — qualquer
+    divergência derruba na fronteira.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Evento</th><th>Direção</th><th>Payload</th><th>Notas</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="mono">user:message</td><td>FE <span class="arrow">→</span> BE</td><td class="mono">{ text, session_id? }</td><td>1-10k chars. Validação <code>UserMessage</code>.</td></tr>
+      <tr><td class="mono">system:query</td><td>FE <span class="arrow">→</span> BE</td><td class="mono">{ type, params }</td><td><code>type ∈ { facts, recall, metrics, audit_recent }</code></td></tr>
+      <tr><td class="mono">aether:status</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ status }</td><td><code>thinking</code> · <code>executing</code> · <code>idle</code></td></tr>
+      <tr><td class="mono">aether:response</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ text, register, is_streaming, chunk_id? }</td><td>register: <code>technical</code>|<code>casual</code>. Streaming opcional.</td></tr>
+      <tr><td class="mono">aether:action</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ type, target, result }</td><td>Feedback de ação executada (open_app etc).</td></tr>
+      <tr><td class="mono">system:query_result</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ type, data[] }</td><td>Resposta de leitura de memória/telemetry.</td></tr>
+      <tr><td class="mono">system:error</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ code, message }</td><td>Erro estruturado. Códigos prefixados <code>aether.*</code>.</td></tr>
+      <tr><td class="mono">connect / disconnect</td><td>—</td><td>—</td><td>Lifecycle, logado em structlog.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== 09. STACK ===================== -->
+<section class="section" id="st">
+  <div class="section-head">
+    <span class="section-num">09</span>
+    <h2 class="section-title">Stack técnica</h2>
+  </div>
+
+  <h3>Backend Python</h3>
+  <div class="stack-row">
+    <span class="tag">python <span class="v">≥3.11</span></span>
+    <span class="tag">fastapi <span class="v">≥0.115</span></span>
+    <span class="tag">python-socketio <span class="v">≥5.11</span></span>
+    <span class="tag">uvicorn <span class="v">≥0.30</span></span>
+    <span class="tag">pydantic <span class="v">≥2.9</span></span>
+    <span class="tag">pydantic-settings <span class="v">≥2.5</span></span>
+    <span class="tag">structlog <span class="v">≥24.4</span></span>
+    <span class="tag">google-genai <span class="v">≥1.0</span></span>
+    <span class="tag">aiosqlite <span class="v">≥0.20</span></span>
+    <span class="tag">httpx <span class="v">≥0.27</span></span>
+    <span class="tag">python-dotenv <span class="v">≥1.0</span></span>
+  </div>
+
+  <h3>Frontend TypeScript</h3>
+  <div class="stack-row">
+    <span class="tag">node <span class="v">≥20</span></span>
+    <span class="tag">typescript <span class="v">^5.7</span></span>
+    <span class="tag">tsx <span class="v">^4.19</span></span>
+    <span class="tag">socket.io-client <span class="v">^4.8</span></span>
+    <span class="tag">zod <span class="v">^3.23</span></span>
+    <span class="tag">chalk <span class="v">^5.3</span></span>
+  </div>
+
+  <h3>Dev / qualidade</h3>
+  <div class="stack-row">
+    <span class="tag">ruff <span class="v">≥0.7</span></span>
+    <span class="tag">mypy <span class="v">strict</span></span>
+    <span class="tag">pytest <span class="v">≥8.3</span></span>
+    <span class="tag">pytest-asyncio <span class="v">≥0.24</span></span>
+    <span class="tag">aiohttp <span class="v">≥3.10</span> <span class="mono">(dev)</span></span>
+  </div>
+
+  <h3>Sistema (binários invocados)</h3>
+  <div class="stack-row">
+    <span class="tag">wmctrl</span>
+    <span class="tag">xdg-open</span>
+    <span class="tag">gtk-launch / kioclient5</span>
+    <span class="tag">konsole</span>
+    <span class="tag">qdbus</span>
+  </div>
+</section>
+
+<!-- ===================== 10. CAPACIDADES ===================== -->
+<section class="section" id="cp">
+  <div class="section-head">
+    <span class="section-num">10</span>
+    <h2 class="section-title">Capacidades · o que Aether pode</h2>
+  </div>
+
+  <div class="duo">
+    <div class="can">
+      <h3>Pode fazer hoje</h3>
+      <ul>
+        <li>Conversar em PT-BR em dois registros tonais (técnico / casual), com persona consistente.</li>
+        <li>Lembrar coisas estáveis sobre Belloti via <code>facts</code> (cidade, paths de projeto, preferências).</li>
+        <li>Buscar em conversas passadas via FTS5 (search exato em palavras de episodes).</li>
+        <li>Abrir / fechar / focar aplicações e janelas no KDE Plasma.</li>
+        <li>Trocar de virtual desktop, abrir URLs, abrir arquivos.</li>
+        <li>Abrir terminal já posicionado num diretório (Konsole + <code>--workdir</code>).</li>
+        <li>Responder "tô online?", "como tá a máquina?", "como tá o tempo?" com leitura real do ambiente.</li>
+        <li>Mostrar trânsito até um destino (TomTom geocode + traffic).</li>
+        <li>Saber a hora, o dia, o SO e o display sem chamar tool — vem injetado no system prompt em todo turno.</li>
+        <li>Distinguir comando óbvio de conversa, economizando tokens (Intent Router 3-níveis).</li>
+        <li>Auditar tudo que executa no SO (tabela <code>audit_log</code>).</li>
+        <li>Validar payloads em fronteira (pydantic backend, zod frontend) — falha cedo, mensagem clara.</li>
+      </ul>
+    </div>
+
+    <div class="cant" id="lm">
+      <h3>Não pode (ainda)</h3>
+      <ul>
+        <li><strong>Voz</strong>: nenhum canal de áudio. Sem mic, sem speakers. Fase 1+ via Gemini Live.</li>
+        <li><strong>Visão</strong>: sem câmera, sem gestos, sem leitura de tela. Fase 2+ com MediaPipe.</li>
+        <li><strong>Web agent</strong>: não navega autonomamente em sites. Fase 3.</li>
+        <li><strong>Procedures / macros</strong>: não compõe sequências reutilizáveis ("toda manhã faz X, Y, Z"). Fase 4.</li>
+        <li><strong>Smart home</strong>: sem Home Assistant. Fase 5.</li>
+        <li><strong>Embeddings semânticos</strong>: busca em episodes é puramente FTS5 (lexical). Sem similaridade vetorial.</li>
+        <li><strong>Multi-usuário</strong>: pensada pra Belloti, single-tenant. Sem auth.</li>
+        <li><strong>Persistência de sessão entre restarts</strong>: <code>Session</code> é volátil em memória; só episodes/facts sobrevivem.</li>
+        <li><strong>Wayland nativo</strong>: depende de <code>wmctrl</code> (X11/XWayland). Em Wayland puro algumas ops podem falhar.</li>
+        <li><strong>GUI</strong>: ainda CLI puro. Sem Electron, sem React, sem overlay visual.</li>
+        <li><strong>Streaming real de tokens pro frontend</strong>: estrutura existe (<code>is_streaming</code>, <code>chunk_id</code>) mas hoje o backend manda a resposta inteira.</li>
+        <li><strong>D-Bus nativo</strong>: por enquanto via <code>qdbus</code> shell. <code>dbus-next</code>/<code>pydbus</code> previstos, não implementados.</li>
+        <li><strong>Cancelar uma resposta em andamento</strong>: sem barge-in nem interrupt; só Ctrl+C derruba.</li>
+        <li><strong>Aprender procedimentos novos por exemplo</strong>: o que ela "sabe fazer" é o que está hardcoded em tools.py.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 11. MÉTRICAS ===================== -->
+<section class="section" id="mt">
+  <div class="section-head">
+    <span class="section-num">11</span>
+    <h2 class="section-title">Métricas do codebase</h2>
+  </div>
+  <p class="section-lead">
+    Tamanho objetivo do projeto neste snapshot. Cada versão futura deste mapa deve repetir esta seção pra
+    comparar crescimento.
+  </p>
+
+  <div class="counters">
+    <div class="counter"><div class="num">42</div><div class="lbl">arquivos py</div></div>
+    <div class="counter"><div class="num">4 512</div><div class="lbl">LOC backend</div></div>
+    <div class="counter"><div class="num">9</div><div class="lbl">arquivos ts</div></div>
+    <div class="counter"><div class="num">808</div><div class="lbl">LOC frontend</div></div>
+    <div class="counter"><div class="num">16</div><div class="lbl">tools no gemini</div></div>
+    <div class="counter"><div class="num">3</div><div class="lbl">migrations sql</div></div>
+    <div class="counter"><div class="num">5</div><div class="lbl">prompts md</div></div>
+    <div class="counter"><div class="num">7</div><div class="lbl">eventos socket</div></div>
+  </div>
+
+  <h3>Distribuição por módulo (backend)</h3>
+  <table>
+    <thead>
+      <tr><th>Módulo</th><th>LOC aprox.</th><th>Arquivos-chave</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>cognition</td><td class="mono">955</td><td class="mono">tools.py · llm_client.py · prompt_builder.py · response_parser.py · base.py</td></tr>
+      <tr><td>intent_router</td><td class="mono">~807</td><td class="mono">rules.py · llm_classifier.py · router.py · base.py · cache.py</td></tr>
+      <tr><td>orchestrator</td><td class="mono">~470 +</td><td class="mono">orchestrator.py · session.py</td></tr>
+      <tr><td>system_control / memory / identity / server / telemetry / shared / ambient</td><td class="mono">~2 280</td><td class="mono">restante distribuído</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== 12. PONTOS DE EXTENSÃO ===================== -->
+<section class="section" id="ex">
+  <div class="section-head">
+    <span class="section-num">12</span>
+    <h2 class="section-title">Pontos de extensão · próxima fase</h2>
+  </div>
+  <p class="section-lead">
+    Onde o código já está pronto pra receber a Fase 1 (voz via Gemini Live) sem refatoração estrutural.
+    Cada item abaixo é uma "porta" que existe vazia hoje.
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">cognition</div>
+      <h3><code>ICognitiveEngine</code></h3>
+      <p>Protocol já tem <code>process()</code>, <code>connect()</code>, <code>disconnect()</code>. <code>CognitionInput</code> aceita
+      <code>audio_chunk: bytes | None</code>. <code>CognitionOutput</code> aceita áudio de volta. Falta a implementação concreta
+      <code>LiveAudioClient</code>.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">memory</div>
+      <h3>Episodes multi-modalidade</h3>
+      <p>Campo <code>input_modality</code> já existe (<code>'text' | 'voice'</code>). Campo <code>cognitive_engine</code> também.
+      Voz só precisa preencher os dois corretamente — schema não muda.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">protocol</div>
+      <h3>Eventos áudio especificados</h3>
+      <p>ARCHITECTURE §12 já define <code>audio:chunk</code>, <code>audio:start</code>, <code>audio:interrupt</code>,
+      <code>audio:response_chunk</code>, <code>audio:response_end</code>. Falta implementar handlers + payloads
+      pydantic/zod.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">identity</div>
+      <h3>Addendum de canal</h3>
+      <p>Persona já carrega <code>gemini_text_addendum.md</code> via slot dedicado. Adicionar
+      <code>gemini_live_addendum.md</code> é trivial — o resto do system prompt continua igual.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">system_control</div>
+      <h3>Tools reaproveitáveis</h3>
+      <p>As 16 tools são chamadas pelo Orchestrator independentemente de quem decidiu chamar (N2, Gemini text,
+      Gemini Live no futuro). Fase 1 reusa o mesmo SystemControl sem mudar uma linha.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">frontend</div>
+      <h3>Decisão pendente</h3>
+      <p>CLI Node não captura mic com qualidade. Caminho confirmado: <strong>antecipar Electron+React</strong>
+      (parte do escopo Fase 2 entra antes). Branch <code>phase-1-voice</code> criada e parada.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 13. GLOSSÁRIO ===================== -->
+<section class="section" id="gl">
+  <div class="section-head">
+    <span class="section-num">13</span>
+    <h2 class="section-title">Glossário técnico</h2>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Termo</th><th>Significado</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="mono">Register</td><td>Registro tonal da persona: <code>technical</code> (preciso, formal) ou <code>casual</code> (descontraído, irônico).</td></tr>
+      <tr><td class="mono">Intent Router</td><td>Pipeline de 3 filtros (N1 frontend · N2 regex · N3 LLM lite) antes do Gemini principal.</td></tr>
+      <tr><td class="mono">Cognition</td><td>Módulo que fala com o LLM. Hoje só Gemini text; preserva interface pra Gemini Live.</td></tr>
+      <tr><td class="mono">Orchestrator</td><td>Maestro. Roteia input, chama módulos, persiste episódio, devolve <code>AetherResponse</code>.</td></tr>
+      <tr><td class="mono">Session</td><td>Estado volátil de uma conexão (history em memória). Não persiste entre restarts do backend.</td></tr>
+      <tr><td class="mono">Episode</td><td>Turno persistido em SQLite. Contém input, resposta, intent_type, tokens, latência.</td></tr>
+      <tr><td class="mono">Fact</td><td>Informação estável sobre Belloti, key-value categorizado (ex.: <code>user_city = Curitiba</code>).</td></tr>
+      <tr><td class="mono">FTS5</td><td>Virtual table do SQLite pra busca full-text. Mantida em sync por triggers sobre <code>episodes</code>.</td></tr>
+      <tr><td class="mono">Tool calling</td><td>Mecanismo do Gemini de invocar funções declaradas. Aether expõe 16; Orchestrator executa, devolve resultado.</td></tr>
+      <tr><td class="mono">Ambient Awareness</td><td>Bundle v0.7.0: 4 tools de leitura do ambiente + contexto temporal injetado no prompt.</td></tr>
+      <tr><td class="mono">_FrozenModel</td><td>Base pydantic dos payloads. <code>frozen=True</code>, <code>extra="forbid"</code>, <code>.to_wire()</code> com aliases.</td></tr>
+      <tr><td class="mono">to_wire()</td><td>Serialização canônica pra Socket.IO. Espelha o que zod espera no frontend.</td></tr>
+      <tr><td class="mono">register_</td><td>Field name com sufixo <code>_</code> + alias pra evitar colisão com método de ModelMetaclass do pydantic v2.</td></tr>
+      <tr><td class="mono">AuditLogger</td><td>Persiste toda ação executada no SO em <code>audit_log</code>, com origem (regra N2 ou tool LLM).</td></tr>
+    </tbody>
+  </table>
+</section>
+
+</div>
+
+<footer>
+  AETHER · DEV MAP · v0 · 2026-05-27 · TAG <strong style="color:var(--nebula-cyan)">v0.7.0</strong> · BRANCH <strong style="color:var(--nebula-cyan)">main</strong>
+  <br><br>
+  próxima versão deste mapa: <strong style="color:var(--nebula-rose)">v1</strong> · após Fase 1 (voz / Gemini Live)
+</footer>
+
+</body>
+</html>
