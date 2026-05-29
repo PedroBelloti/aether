@@ -432,6 +432,18 @@ interface ICliClient {
 
 **Stack:** `socket.io-client`, `readline`, `chalk`. Sem framework.
 
+**Áudio (Fase 1+) — shell-out PipeWire (decisão 2026-05-28):**
+
+O CLI Node não captura nem reproduz PCM nativamente. Em vez de antecipar Electron (Fase 2) ou adicionar binding nativo, o I/O de áudio reusa **shell-out** pras ferramentas do PipeWire — mesmo padrão que o `SystemControl` já usa pra `wmctrl`/`kioclient5`. Sem dependência nativa nova.
+
+- **Captura (mic → backend):** `pw-record --rate=16000 --channels=1 --format=s16 -` → stdout = PCM `s16le` 16 kHz mono → cada bloco vira evento `audio:chunk` (binário).
+- **Playback (backend → speakers):** evento `audio:response_chunk` (PCM `s16le` 24 kHz mono) → escrito no stdin de `pw-play --rate=24000 --channels=1 --format=s16 -`.
+- **Fallback:** `parec`/`pacat` (PulseAudio) quando `pw-*` ausente; `arecord`/`aplay` (ALSA) como último recurso.
+- **Push-to-talk:** **Ctrl+Space** engata/desengata a captura (liga/desliga o `pw-record`). Fora do PTT, nada é enviado. Indicador visual de captura no REPL.
+- **Sample rates** são os nativos do Gemini Live (**16 kHz in / 24 kHz out**) — o cliente não reamostra localmente, só repassa bytes.
+
+Runtime de referência (Fedora KDE do Belloti, validado 2026-05-28): PulseAudio sobre PipeWire 1.4.11, pacote `pipewire-utils` (`pw-record`/`pw-play`/`pw-cat` presentes).
+
 ---
 
 ## 7. Sistema de Modos (descartado)
@@ -854,13 +866,16 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 
 ### Eventos Fase 1+ (Gemini Live)
 
+Áudio trafega como **PCM `s16le` mono** cru (binário Socket.IO): mic em 16 kHz, resposta da Aether em 24 kHz — sample rates nativos do Gemini Live. Captura/playback no cliente via shell-out PipeWire (ver §6.8).
+
 | Evento | Direção | Payload |
 |---|---|---|
-| `audio:chunk` | Frontend → Backend | bytes (PCM) |
-| `audio:start` | Frontend → Backend | `{sampleRate, channels}` |
-| `audio:interrupt` | Frontend → Backend | `{}` (usuário falou por cima) |
-| `audio:response_chunk` | Backend → Frontend | bytes (PCM) |
-| `audio:response_end` | Backend → Frontend | `{}` |
+| `audio:start` | Frontend → Backend | `{sampleRate, channels}` — abre o WS Live (lazy, na 1ª chegada) |
+| `audio:started` | Backend → Frontend | `{}` — handshake pronto; só então o cliente emite `audio:chunk` (evita race) |
+| `audio:chunk` | Frontend → Backend | bytes (PCM `s16le` 16 kHz mono) |
+| `audio:interrupt` | Frontend → Backend | `{}` — usuário falou por cima (barge-in) |
+| `audio:response_chunk` | Backend → Frontend | bytes (PCM `s16le` 24 kHz mono) |
+| `audio:response_end` | Backend → Frontend | `{}` — turno de fala da Aether terminou |
 
 ### Reconexão
 
@@ -947,11 +962,23 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 ### Fase 1 — Integração Gemini Live Audio (5-10 dias)
 
-- `LiveAudioClient` com WebSocket pro Gemini Live
-- Cliente de áudio no frontend (captura mic, reproduz speakers)
-- Frontend: indicador visual de captura + onda de áudio
-- Canal de voz ativado (mesmo motor cognitivo do texto, novo canal)
-- Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0
+> **Status (2026-05-28):** backend do canal **wired** na branch `phase-1-voice` (`LiveAudioClient`, handlers `audio:*`, orchestrator `handle_audio_*`). Falta o cliente de áudio no frontend e os testes do canal.
+
+**Entregáveis:**
+- ✅ `LiveAudioClient` com WebSocket pro Gemini Live (sessão persistente, idle 300s, tool-call manual)
+- ⬜ Cliente de áudio no frontend (captura mic, reproduz speakers) — via shell-out PipeWire (ver §6.8)
+- ⬜ Frontend: indicador visual de captura + push-to-talk (onda de áudio opcional no CLI)
+- 🟡 Canal de voz ativado (mesmo motor cognitivo do texto, novo canal) — backend pronto, sem cliente
+- 🟡 Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0 — plumbing pronto, falta validar E2E
+
+**Decisões arquiteturais da Fase 1:**
+
+- **Modelo:** `gemini-3.1-flash-live-preview` (família `*-live-*`). PoC de 2026-05-28 mostrou que a família `*-native-audio-*` só faz text→audio e engasga silenciosamente no audio-in; a `*-live-*` faz o **audio↔audio bidirecional** que a Aether precisa. Config: `gemini_live_model` em `shared/config.py`.
+- **Áudio:** PCM `s16le` mono, **16 kHz na entrada / 24 kHz na saída** (sample rates nativos do Gemini Live; sem reamostragem local).
+- **I/O do CLI: shell-out PipeWire** (`pw-record`/`pw-play`, fallback `parec`/`pacat`) — sem dependência nativa, sem antecipar Electron (que segue na Fase 2). Flags e detalhes em §6.8.
+- **Push-to-talk: Ctrl+Space** engata/desengata a captura no REPL.
+- **WS Live persistente** entre PTTs, fechado após `gemini_live_idle_timeout_seconds` (300s) de inatividade — reabrir o WS é caro.
+- **Protocolo:** eventos `audio:*` documentados em §12.
 
 ### Fase 2 — Câmera + Gestos (2-4 semanas)
 
@@ -994,7 +1021,7 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 |---|---|---|
 | Backend | Python 3.11 + FastAPI + Socket.IO | ✓ idem |
 | Frontend | TypeScript + Electron + React | ✓ TS desde Fase 0 (Electron Fase 2+) |
-| LLM voz | Gemini 2.5 Native Audio | ✓ idem |
+| LLM voz | Gemini 2.5 Native Audio | Gemini 3.1 Flash Live (`*-live-*`) — native-audio não faz audio-in bidirecional (ver §14) |
 | Comunicação | Socket.IO WS | ✓ idem |
 | Tool calling | Gemini tool calls → ações locais | ✓ idem |
 | Tool permissions | `settings.json` granular | ✓ adaptado |
