@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { selectedAudioTools } from 'audio/pipe-audio';
+import { VoiceController } from 'audio/voice-controller';
 import { SocketClient } from 'client/socket-client';
 import type { IClientHandlers } from 'client/types';
 import { showCosmicBanner } from 'cli/ansi';
@@ -21,6 +23,9 @@ async function main(): Promise<void> {
 
   const formatter = new ConsoleFormatter();
 
+  // Atribuído após o client existir (callbacks só disparam depois da conexão).
+  let controller: VoiceController | null = null;
+
   const handlers: IClientHandlers = {
     onConnected: () => formatter.displaySystem(`conectado em ${env.BACKEND_HOST}:${env.BACKEND_PORT}`),
     onDisconnected: (reason) => formatter.displaySystem(`desconectado (${reason})`),
@@ -29,12 +34,23 @@ async function main(): Promise<void> {
     onError: (error) => formatter.displayError(error),
     onInvalidPayload: (event, issue) =>
       formatter.displayError({ code: 'frontend.payload.invalid', message: `${event}: ${issue}` }),
+    onAudioStarted: () => controller?.handleAudioStarted(),
+    onAudioResponseChunk: (chunk) => controller?.handleResponseChunk(chunk),
+    onAudioResponseEnd: (payload) => {
+      controller?.handleResponseEnd();
+      formatter.showTranscript(payload);
+    },
   };
 
   const client = new SocketClient(
     { host: env.BACKEND_HOST, port: env.BACKEND_PORT },
     handlers,
   );
+
+  controller = new VoiceController(client, {
+    onStateChange: (state) => formatter.showVoiceState(state),
+    onError: (message) => formatter.displayError({ code: 'frontend.audio', message }),
+  });
 
   try {
     await client.connect();
@@ -48,7 +64,21 @@ async function main(): Promise<void> {
   process.stdout.write(showCosmicBanner());
   formatter.displaySystem('Digite uma mensagem ou :help. :exit pra sair.');
 
-  const repl = new Repl(client, formatter);
+  // Só oferecemos voz se houver ferramenta de captura E playback no sistema.
+  const tools = selectedAudioTools();
+  const voiceAvailable = tools.record !== null && tools.play !== null;
+  if (!voiceAvailable) {
+    formatter.displaySystem(
+      'voz desabilitada: faltam ferramentas de áudio (pw-record/pw-play, parec/pacat ou arecord/aplay).',
+    );
+  }
+
+  const repl = new Repl(
+    client,
+    formatter,
+    // exactOptionalPropertyTypes: omite a chave em vez de passar undefined.
+    voiceAvailable ? { onVoiceToggle: () => controller?.toggle() } : {},
+  );
   await repl.start();
 
   client.disconnect();

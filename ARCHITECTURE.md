@@ -870,7 +870,7 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 
 | Evento | Direção | Payload |
 |---|---|---|
-| `audio:start` | Frontend → Backend | `{sampleRate, channels}` — abre o WS Live (lazy, na 1ª chegada) |
+| `audio:start` | Frontend → Backend | `{sample_rate, channels, session_id?}` — abre o WS Live (lazy, na 1ª chegada). Campos snake_case (espelham o pydantic `AudioStart`); o frontend manda snake_case. |
 | `audio:started` | Backend → Frontend | `{}` — handshake pronto; só então o cliente emite `audio:chunk` (evita race) |
 | `audio:chunk` | Frontend → Backend | bytes (PCM `s16le` 16 kHz mono) |
 | `audio:interrupt` | Frontend → Backend | `{}` — usuário falou por cima (barge-in) |
@@ -962,22 +962,23 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 ### Fase 1 — Integração Gemini Live Audio (5-10 dias)
 
-> **Status (2026-05-28):** backend do canal **wired** na branch `phase-1-voice` (`LiveAudioClient`, handlers `audio:*`, orchestrator `handle_audio_*`). Falta o cliente de áudio no frontend e os testes do canal.
+> **Status (2026-05-30):** canal de voz **funcionando ponta a ponta** na branch `phase-1-voice`. Conversa contínua validada no headset (captura → Gemini Live → playback automático). Falta polish de latência e validação dedicada do tool calling por voz.
 
 **Entregáveis:**
 - ✅ `LiveAudioClient` com WebSocket pro Gemini Live (sessão persistente, idle 300s, tool-call manual)
-- ⬜ Cliente de áudio no frontend (captura mic, reproduz speakers) — via shell-out PipeWire (ver §6.8)
-- ⬜ Frontend: indicador visual de captura + push-to-talk (onda de áudio opcional no CLI)
-- 🟡 Canal de voz ativado (mesmo motor cognitivo do texto, novo canal) — backend pronto, sem cliente
-- 🟡 Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0 — plumbing pronto, falta validar E2E
+- ✅ Cliente de áudio no frontend (`frontend/src/audio/pipe-audio.ts`) — captura/playback via shell-out PipeWire (ver §6.8)
+- ✅ Frontend: indicador visual (🔴 ouvindo / 🔊 falando) + toggle de conversa (Ctrl+Space e `:voice`)
+- ✅ Canal de voz ativado (mesmo motor cognitivo do texto, novo canal) — conversa contínua multi-turno
+- 🟡 Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0 — `tools_executed=1` já observado em log; falta teste E2E dedicado
 
 **Decisões arquiteturais da Fase 1:**
 
 - **Modelo:** `gemini-3.1-flash-live-preview` (família `*-live-*`). PoC de 2026-05-28 mostrou que a família `*-native-audio-*` só faz text→audio e engasga silenciosamente no audio-in; a `*-live-*` faz o **audio↔audio bidirecional** que a Aether precisa. Config: `gemini_live_model` em `shared/config.py`.
 - **Áudio:** PCM `s16le` mono, **16 kHz na entrada / 24 kHz na saída** (sample rates nativos do Gemini Live; sem reamostragem local).
 - **I/O do CLI: shell-out PipeWire** (`pw-record`/`pw-play`, fallback `parec`/`pacat`) — sem dependência nativa, sem antecipar Electron (que segue na Fase 2). Flags e detalhes em §6.8.
-- **Push-to-talk: Ctrl+Space** engata/desengata a captura no REPL.
-- **WS Live persistente** entre PTTs, fechado após `gemini_live_idle_timeout_seconds` (300s) de inatividade — reabrir o WS é caro.
+- **Modelo de interação: conversa contínua, não push-to-talk por turno.** Ctrl+Space (ou `:voice`) liga/desliga a conversa inteira; o mic fica aberto e o **VAD do Gemini Live (server-side)** gerencia os turnos. O usuário fala, a Aether responde, e ele continua sem reapertar nada.
+- **Half-duplex (sem AEC):** o mic é silenciado enquanto a Aether fala e só reabre quando o playback **drena de fato** (`SpeakerPlayer.onPlaybackEnd`). Sem isso, o mic capta a própria voz dela, o VAD interpreta como fala do usuário e ela se interrompe num loop de feedback. Tradeoff: sem barge-in por voz — interromper = Ctrl+Space encerra a conversa. Barge-in real exigiria cancelamento de eco (futuro).
+- **WS Live persistente** entre conversas, fechado após `gemini_live_idle_timeout_seconds` (300s) de inatividade — reabrir o WS é caro. O `_runner` do `LiveAudioClient` reabre `session.receive()` a cada turno (`while not closed`) mantendo a mesma conexão; `receive()` esgota ao fim de cada turno.
 - **Protocolo:** eventos `audio:*` documentados em §12.
 
 ### Fase 2 — Câmera + Gestos (2-4 semanas)

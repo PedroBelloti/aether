@@ -135,10 +135,16 @@ class _GeminiLiveSession:
                     model=self._model,
                 )
                 try:
-                    async for response in gemini.receive():
-                        await self._handle_response(response)
-                        if self._closed.is_set():
-                            break
+                    # receive() esgota o gerador ao fim de cada turno
+                    # (turn_complete). Pra conversa contínua, reabrimos receive()
+                    # a cada turno mantendo a MESMA conexão (o `async with` não
+                    # fecha). Sem esse laço externo a sessão morreria após a
+                    # primeira resposta e os chunks seguintes falhariam.
+                    while not self._closed.is_set():
+                        async for response in gemini.receive():
+                            await self._handle_response(response)
+                            if self._closed.is_set():
+                                break
                 except asyncio.CancelledError:
                     raise
         except asyncio.CancelledError:

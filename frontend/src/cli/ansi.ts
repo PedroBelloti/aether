@@ -38,8 +38,15 @@ export const hint = (text: string): string => chalk.dim(text);
 export const aetherText = (text: string): string => chalk.hex('#FF65BD')(text);
 
 // Helper para formatar comandos especiais
-export const formatCommand = (cmd: string, desc: string): string => 
+export const formatCommand = (cmd: string, desc: string): string =>
   `${pink(cmd.padEnd(20))}${chalk.dim(desc)}`;
+
+// Indicadores do canal de voz (Fase 1)
+export const voiceRecording = (): string => pink.bold('🔴 ouvindo...');
+export const voiceSpeaking = (): string => orchid.bold('🔊 Aether falando...');
+export const voiceEnded = (): string => chalk.dim('🔇 conversa por voz encerrada');
+export const voiceHint = (): string =>
+  chalk.dim('🎙️  Ctrl+Space (ou :voice) inicia/encerra a conversa por voz — fale à vontade, ela responde sozinha');
 
 // Renderiza um banner ASCII de inicialização em gradiente cósmico
 export const showCosmicBanner = (): string => {

@@ -8,6 +8,8 @@ import type { IClient, IClientHandlers } from 'client/types';
 import {
   AetherResponseSchema,
   AetherStatusSchema,
+  AudioResponseEndSchema,
+  AudioStartSchema,
   SystemErrorSchema,
   SystemQueryResultSchema,
   SystemQuerySchema,
@@ -60,6 +62,38 @@ export class SocketClient implements IClient {
       this.parseAndDispatch('system:error', data, SystemErrorSchema, this.handlers.onError);
     });
 
+    // Canal de voz (Fase 1) ---------------------------------------------------
+
+    socket.on('audio:started', () => this.handlers.onAudioStarted());
+
+    socket.on('audio:response_chunk', (data: unknown) => {
+      // Chunk binário cru — não passa por zod (bytes, não JSON). Validação é
+      // estrutural: socket.io-client entrega Buffer no Node.
+      if (Buffer.isBuffer(data)) {
+        this.handlers.onAudioResponseChunk(data);
+        return;
+      }
+      // ArrayBuffer/TypedArray também aparecem dependendo do transporte.
+      if (data instanceof ArrayBuffer) {
+        this.handlers.onAudioResponseChunk(Buffer.from(data));
+        return;
+      }
+      if (ArrayBuffer.isView(data)) {
+        this.handlers.onAudioResponseChunk(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+        return;
+      }
+      this.handlers.onInvalidPayload('audio:response_chunk', 'chunk não-binário');
+    });
+
+    socket.on('audio:response_end', (data: unknown) => {
+      this.parseAndDispatch(
+        'audio:response_end',
+        data,
+        AudioResponseEndSchema,
+        this.handlers.onAudioResponseEnd,
+      );
+    });
+
     return new Promise((resolve, reject) => {
       const onceConnect = (): void => {
         socket.off('connect_error', onceError);
@@ -88,6 +122,29 @@ export class SocketClient implements IClient {
     }
     const payload = UserMessageSchema.parse({ text });
     this.socket.emit('user:message', payload);
+  }
+
+  startAudio(sampleRate?: number, channels?: number): void {
+    if (!this.socket?.connected) {
+      this.handlers.onInvalidPayload('audio:start', 'socket desconectado');
+      return;
+    }
+    // Zod aplica os defaults (16 kHz mono) quando os args vêm undefined.
+    const payload = AudioStartSchema.parse({ sample_rate: sampleRate, channels });
+    this.socket.emit('audio:start', payload);
+  }
+
+  sendAudioChunk(chunk: Buffer): void {
+    // Bytes crus — sem envelope JSON, sem zod. socket.io-client serializa
+    // Buffer como binário no protocolo. Silencioso se desconectado: a captura
+    // pode adiantar um chunk durante uma reconexão e não vale derrubar o REPL.
+    if (!this.socket?.connected) return;
+    this.socket.emit('audio:chunk', chunk);
+  }
+
+  interruptAudio(): void {
+    if (!this.socket?.connected) return;
+    this.socket.emit('audio:interrupt', {});
   }
 
   sendSystemQuery(

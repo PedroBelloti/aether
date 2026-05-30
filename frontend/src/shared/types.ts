@@ -5,6 +5,8 @@ import type { z } from 'zod';
 import type {
   AetherResponseSchema,
   AetherStatusSchema,
+  AudioResponseEndSchema,
+  AudioStartSchema,
   AuditItemSchema,
   FactItemSchema,
   MetricItemSchema,
@@ -27,6 +29,12 @@ export type SystemError = z.infer<typeof SystemErrorSchema>;
 export type SystemQuery = z.infer<typeof SystemQuerySchema>;
 export type SystemQueryResult = z.infer<typeof SystemQueryResultSchema>;
 export type QueryType = SystemQuery['type'];
+export type AudioStart = z.infer<typeof AudioStartSchema>;
+export type AudioResponseEnd = z.infer<typeof AudioResponseEndSchema>;
+
+// Estado do canal de voz pro display do CLI. Não é payload de socket — é o
+// que o REPL/formatter usam pra mostrar indicador de captura/fala.
+export type VoiceState = 'idle' | 'recording' | 'speaking';
 export type FactItem = z.infer<typeof FactItemSchema>;
 export type RecallItem = z.infer<typeof RecallItemSchema>;
 export type MetricItem = z.infer<typeof MetricItemSchema>;

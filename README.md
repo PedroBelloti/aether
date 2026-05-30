@@ -1,8 +1,8 @@
 # Aether
 
-Assistente virtual local com persona feminina pra Fedora KDE Plasma. Texto via CLI no Slice atual, voz (Gemini Live) na Fase 1+.
+Assistente virtual local com persona feminina pra Fedora KDE Plasma. Texto via CLI (Fase 0) e **voz por conversa contínua via Gemini Live (Fase 1)**.
 
-> **Status:** Fase 0 + bundle v0.7.0 (Ambient Awareness). Intent Router de 3 níveis (N1 local + N2 regex + N3 LLM classifier), memória persistente (facts + FTS5), telemetria estruturada, contexto temporal injetado no prompt, e o Gemini agora tem 4 tools de leitura do ambiente: terminal posicionado, ping de rede, status de hardware/bateria, clima via Open-Meteo. Tudo single-engine Gemini.
+> **Status:** Fase 0 + Ambient Awareness (v0.7.0) + **Fase 1 — Voz (Gemini Live)**. Conversa de voz funcionando ponta a ponta: Ctrl+Space (ou `:voice`) abre a conversa, o mic fica aberto e o Gemini Live gerencia os turnos — você fala, ela responde em áudio, e continua sem reapertar nada. Tudo single-engine Gemini.
 
 Documentação:
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — fonte da verdade da arquitetura (17 seções)
@@ -48,6 +48,7 @@ Tudo que começa com `:` é interceptado localmente (N1 do Intent Router) ou rot
 | `:help` | Lista todos os comandos disponíveis |
 | `:clear` | Limpa a tela |
 | `:exit` | Encerra a sessão (Ctrl+C também serve) |
+| `:voice` | Liga/desliga a conversa por voz (mesmo efeito do **Ctrl+Space**) |
 | `:facts` | Lista fatos memorizados sobre você, agrupados por categoria |
 | `:recall <query>` | Busca FTS5 em conversas passadas; snippet vem com highlight em rosa |
 | `:metrics` | Agregado de counters/timings desde o primeiro turno |
@@ -62,6 +63,19 @@ Conversa normal:
 - `como tá o tempo?` → Gemini chama `get_weather` com fact `user_city` resolvido automaticamente
 - `tá pesado aqui?` / `qual a bateria?` → `get_system_status` lê `/sys` e `/proc`
 - `abre terminal no projeto aether` (com fact `aether_path=~/code/aether`) → `open_terminal_at(...)` posiciona o Konsole
+
+## Voz (Fase 1)
+
+Canal de voz via **Gemini Live Audio**, conversa contínua:
+
+- **Ctrl+Space** (ou `:voice`) abre a conversa → `🔴 ouvindo...`
+- Fale normalmente; o VAD do Gemini Live detecta quando você parou e ela responde em áudio → `🔊 Aether falando...`
+- Quando ela termina, o mic reabre sozinho — **continue falando sem reapertar nada**
+- Ctrl+Space / `:voice` de novo **encerra** a conversa
+
+I/O de áudio via **shell-out PipeWire** (`pw-record`/`pw-play`, fallback `parec`/`pacat` → `arecord`/`aplay`) — sem dependência nativa. PCM s16le, 16 kHz na captura / 24 kHz no playback (taxas nativas do Gemini Live).
+
+**Half-duplex:** enquanto a Aether fala, o mic é silenciado e só reabre após o áudio dela terminar de tocar — evita que a voz dela volte pro mic e gere loop de feedback. (Requer fones; interromper a fala = Ctrl+Space.)
 
 ## Arquitetura em uma frase
 
@@ -99,7 +113,9 @@ CLI TS (readline)  ──Socket.IO──▶  FastAPI + Socket.IO
 - [x] **v0.6.1 — Patch contexto temporal** — bloco "Contexto de Execução Atual" no system prompt com horário PT-BR + OS + display server; Gemini responde tempo sem tool calling
 - [x] **v0.7.0 — Ambient Awareness** — migration 004; 4 tools novas (`open_terminal_at`, `check_network`, `get_system_status`, `get_weather`); `_handle_network_offline` intercepta `LLMClientTimeout` e responde local; SystemControl lê `/sys/class/power_supply/BAT*`, `/proc/loadavg`, `/proc/meminfo`, socket TCP DNS
 
-Fase 0 + Ambient Awareness fechados. Fases seguintes (voz, câmera, web agent) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
+- [x] **Fase 1 — Voz (Gemini Live)** — cliente de áudio no CLI (`frontend/src/audio/` via shell-out PipeWire), conversa contínua multi-turno com half-duplex, indicadores visuais, toggle Ctrl+Space/`:voice`. Follow-up: latência do primeiro chunk (~5s vs alvo 500ms) e validação dedicada do tool calling por voz.
+
+Fase 0 + Ambient Awareness + Fase 1 (voz) fechados. Fases seguintes (câmera/gestos, web agent) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
 
 ## Troubleshooting
 

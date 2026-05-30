@@ -3,16 +3,25 @@
 import readline from 'node:readline';
 
 import type { IClient } from 'client/types';
-import { userPromptSymbol } from 'cli/ansi';
+import { userPromptSymbol, voiceHint } from 'cli/ansi';
 import type { IFormatter } from 'cli/formatter';
+import { installKeybindings } from 'cli/keybindings';
 import { handleSpecial } from 'cli/special-commands';
+
+export interface ReplOptions {
+  // Toggle do push-to-talk. Ligado tanto ao Ctrl+Space quanto ao :voice.
+  // Ausente quando a sessão não tem canal de voz.
+  readonly onVoiceToggle?: () => void;
+}
 
 export class Repl {
   private rl: readline.Interface | null = null;
+  private removeKeybindings: (() => void) | null = null;
 
   constructor(
     private readonly client: IClient,
     private readonly formatter: IFormatter,
+    private readonly options: ReplOptions = {},
   ) {}
 
   start(): Promise<void> {
@@ -22,6 +31,13 @@ export class Repl {
       prompt: userPromptSymbol(),
     });
     this.rl = rl;
+
+    if (this.options.onVoiceToggle) {
+      this.removeKeybindings = installKeybindings({
+        onPushToTalk: this.options.onVoiceToggle,
+      });
+      this.formatter.displaySystem(voiceHint());
+    }
 
     return new Promise((resolve) => {
       rl.on('line', (line) => {
@@ -33,6 +49,7 @@ export class Repl {
         });
       });
       rl.on('close', () => {
+        this.removeKeybindings?.();
         this.formatter.displaySystem('encerrando.');
         resolve();
       });
@@ -57,6 +74,8 @@ export class Repl {
     const result = await handleSpecial(line, {
       formatter: this.formatter,
       client: this.client,
+      // exactOptionalPropertyTypes: só incluímos a chave se houver toggle.
+      ...(this.options.onVoiceToggle ? { onVoiceToggle: this.options.onVoiceToggle } : {}),
     });
 
     switch (result.kind) {

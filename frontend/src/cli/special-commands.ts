@@ -24,6 +24,9 @@ export type SpecialResult =
 export interface SpecialContext {
   formatter: IFormatter;
   client: IClient;
+  // Toggle do push-to-talk (mesmo efeito do Ctrl+Space). Fallback pra terminais
+  // onde a tecla não chega. Ausente se o canal de voz não foi montado.
+  onVoiceToggle?: () => void;
 }
 
 interface HelpLine {
@@ -35,6 +38,7 @@ const HELP_LINES: readonly HelpLine[] = [
   { cmd: ':help', desc: 'mostra esta ajuda' },
   { cmd: ':clear', desc: 'limpa a tela' },
   { cmd: ':exit', desc: 'encerra a sessão' },
+  { cmd: ':voice', desc: 'fala com a Aether por voz (= Ctrl+Space)' },
   { cmd: ':facts', desc: 'lista fatos memorizados sobre você' },
   { cmd: ':recall <query>', desc: 'busca em episódios passados (FTS5)' },
   { cmd: ':metrics', desc: 'agregados de métricas desde o primeiro turn' },
@@ -59,6 +63,14 @@ export async function handleSpecial(
   const { formatter, client } = ctx;
 
   switch (command) {
+    case 'voice':
+      if (ctx.onVoiceToggle) {
+        ctx.onVoiceToggle();
+      } else {
+        formatter.displaySystem('canal de voz indisponível nesta sessão.');
+      }
+      return { kind: 'consumed' };
+
     case 'help':
       for (const entry of HELP_LINES) {
         formatter.displaySystem(formatCommand(entry.cmd, entry.desc));
