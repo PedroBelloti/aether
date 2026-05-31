@@ -44,7 +44,13 @@ from aether.memory.base import IMemory
 from aether.memory.models import Episode
 from aether.orchestrator.session import Session, SessionManager
 from aether.shared.errors import AetherError
-from aether.shared.types import AetherResponse, AudioResponseEnd, AudioStart, Register
+from aether.shared.types import (
+    AetherResponse,
+    AudioResponseEnd,
+    AudioStart,
+    GestureDetected,
+    Register,
+)
 from aether.system_control import ISystemControl
 from aether.telemetry import MetricsLogger, get_logger
 from aether.telemetry.audit import AuditLogger
@@ -465,6 +471,35 @@ class Orchestrator:
         if session is not None:
             session.detach_voice()
         logger.info("voice_context_closed", session_id=session_id)
+
+    async def handle_gesture(self, session_id: str, gesture: GestureDetected) -> None:
+        """N1 dos gestos (Fase 2): mapeia gesto → ação no SO/sessão.
+
+        FIST = freio de mão (barge-in/cancela turno). PINCH = toggle de voz
+        (ação plena no 2.3 — aqui só audita). PALM é tratado localmente no
+        renderer (mostra/esconde overlay); se chegar aqui, só registramos.
+        """
+        name = gesture.gesture
+        await self._metrics_logger.increment("gesture.detected", tags={"gesture": name})
+
+        if name == "fist":
+            # Corta a fala da Aether e cancela qualquer turno em andamento.
+            session = self._sessions.get(session_id)
+            if session is not None:
+                await self._cancel_prior_turn(session)
+            action_type = "gesture_stop"
+        elif name == "pinch":
+            action_type = "gesture_voice_toggle"  # ação plena no 2.3
+        else:
+            action_type = "gesture_overlay"  # PALM — local no renderer
+
+        await self._audit_logger.record_audit(
+            action_type=action_type,
+            success=True,
+            triggered_by="gesture",
+            target=name,
+        )
+        logger.info("gesture_handled", session_id=session_id, gesture=name, action=action_type)
 
     async def _cancel_prior_turn(self, session: Session) -> None:
         """Cancela texto em andamento e/ou interrompe Aether falando."""

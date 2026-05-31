@@ -10,12 +10,13 @@ import {
   AetherStatusSchema,
   AudioResponseEndSchema,
   AudioStartSchema,
+  GestureDetectedSchema,
   SystemErrorSchema,
   SystemQueryResultSchema,
   SystemQuerySchema,
   UserMessageSchema,
 } from 'shared/schemas';
-import type { QueryType, SystemQueryResult } from 'shared/types';
+import type { Gesture, QueryType, SystemQueryResult } from 'shared/types';
 
 export interface SocketClientConfig {
   host: string;
@@ -145,6 +146,12 @@ export class SocketClient implements IClient {
   interruptAudio(): void {
     if (!this.socket?.connected) return;
     this.socket.emit('audio:interrupt', {});
+  }
+
+  sendGesture(gesture: Gesture, confidence = 1): void {
+    if (!this.socket?.connected) return;
+    const payload = GestureDetectedSchema.parse({ gesture, confidence });
+    this.socket.emit('gesture:detected', payload);
   }
 
   sendSystemQuery(

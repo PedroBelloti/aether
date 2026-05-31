@@ -20,6 +20,7 @@ from aether.shared.types import (
     AudioInterrupt,
     AudioResponseEnd,
     AudioStart,
+    GestureDetected,
     SystemError,
     SystemQuery,
     SystemQueryResult,
@@ -197,6 +198,19 @@ def register_handlers(
             await orchestrator.handle_audio_interrupt(session_id)
         except Exception as exc:
             logger.debug("audio_interrupt_handler_failed", sid=sid, error=str(exc))
+
+    @sio.on("gesture:detected")
+    async def on_gesture_detected(sid: str, data: Any) -> None:
+        try:
+            payload = GestureDetected.model_validate(data)
+        except ValidationError as exc:
+            logger.warning("invalid_gesture_detected", sid=sid, errors=exc.errors())
+            return
+        session_id = f"{_DEFAULT_SESSION_PREFIX}{sid}"
+        try:
+            await orchestrator.handle_gesture(session_id, payload)
+        except Exception as exc:
+            logger.debug("gesture_handler_failed", sid=sid, error=str(exc))
 
     @sio.on("system:query")
     async def on_system_query(sid: str, data: Any) -> None:

@@ -63,6 +63,15 @@ export const AudioResponseEndSchema = z.object({
   latency_ms: z.number().nullable().optional(),
 });
 
+// Fase 2 — gesto detectado no renderer (evento `gesture:detected`, FE→BE).
+// Espelha o pydantic `GestureDetected`.
+export const GestureSchema = z.enum(['palm', 'fist', 'pinch']);
+
+export const GestureDetectedSchema = z.object({
+  gesture: GestureSchema,
+  confidence: z.number().min(0).max(1).default(1),
+});
+
 export const SystemQueryResultSchema = z.object({
   type: z.string(),
   data: z.array(z.record(z.string(), z.unknown())),

@@ -46,6 +46,7 @@ export default defineConfig({
         client: r('src/client'),
         cli: r('src/cli'),
         audio: r('src/audio'),
+        renderer: r('src/renderer'),
       },
     },
     plugins: [react()],

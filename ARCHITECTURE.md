@@ -868,6 +868,7 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 | `user:message` | `{text, sessionId?}` | Belloti digitou algo |
 | `system:query` | `{type, params}` | `:facts`, `:recall`, `:metrics`, `:audit` |
 | `connection:start` | `{clientVersion}` | Handshake inicial |
+| `gesture:detected` | `{gesture, confidence}` | Gesto reconhecido no renderer (Fase 2). `gesture ∈ {palm,fist,pinch}`. Snake_case, espelha o pydantic `GestureDetected`. PALM é tratado local no renderer; FIST/PINCH roteados pelo N1. |
 
 **Backend → Frontend:**
 

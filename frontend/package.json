@@ -17,9 +17,13 @@
     "electron:preview": "electron-vite preview"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["electron", "esbuild"]
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.14",
     "chalk": "^5.3.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",

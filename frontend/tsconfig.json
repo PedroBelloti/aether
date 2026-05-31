@@ -25,7 +25,9 @@
     "paths": {
       "shared/*": ["shared/*"],
       "client/*": ["client/*"],
-      "cli/*": ["cli/*"]
+      "cli/*": ["cli/*"],
+      "audio/*": ["audio/*"],
+      "renderer/*": ["renderer/*"]
     }
   },
   "include": ["src/**/*.ts"],

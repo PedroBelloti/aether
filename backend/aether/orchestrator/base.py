@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from aether.shared.types import AetherResponse, AudioResponseEnd, AudioStart
+from aether.shared.types import AetherResponse, AudioResponseEnd, AudioStart, GestureDetected
 
 
 class IOrchestrator(Protocol):
@@ -46,4 +46,8 @@ class IOrchestrator(Protocol):
 
     async def handle_audio_close(self, session_id: str) -> None:
         """Encerra a sessão Live (disconnect do Socket.IO ou idle-timeout)."""
+        ...
+
+    async def handle_gesture(self, session_id: str, gesture: GestureDetected) -> None:
+        """Roteia um gesto (Fase 2) pra ação — o N1 dos gestos."""
         ...

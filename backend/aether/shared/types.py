@@ -109,6 +109,18 @@ class AudioResponseEnd(_FrozenModel):
     latency_ms: int | None = None
 
 
+# Fase 2 — gesto detectado no frontend (evento `gesture:detected`). A perceção
+# (qual gesto) é IO do renderer; a decisão da ação é do N1 (orchestrator).
+Gesture = Literal["palm", "fist", "pinch"]
+
+
+class GestureDetected(_FrozenModel):
+    """Gesto reconhecido pelo MediaPipe no renderer (evento `gesture:detected`)."""
+
+    gesture: Gesture
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+
+
 # --------------------------------------------------------------------------
 # Payloads Backend → Frontend
 # --------------------------------------------------------------------------

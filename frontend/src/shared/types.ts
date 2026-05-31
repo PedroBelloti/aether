@@ -8,6 +8,8 @@ import type {
   AudioResponseEndSchema,
   AudioStartSchema,
   AuditItemSchema,
+  GestureDetectedSchema,
+  GestureSchema,
   FactItemSchema,
   MetricItemSchema,
   RecallItemSchema,
@@ -35,6 +37,9 @@ export type AudioResponseEnd = z.infer<typeof AudioResponseEndSchema>;
 // Estado do canal de voz pro display do CLI. Não é payload de socket — é o
 // que o REPL/formatter usam pra mostrar indicador de captura/fala.
 export type VoiceState = 'idle' | 'recording' | 'speaking';
+
+export type Gesture = z.infer<typeof GestureSchema>;
+export type GestureDetected = z.infer<typeof GestureDetectedSchema>;
 export type FactItem = z.infer<typeof FactItemSchema>;
 export type RecallItem = z.infer<typeof RecallItemSchema>;
 export type MetricItem = z.infer<typeof MetricItemSchema>;

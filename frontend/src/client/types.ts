@@ -5,6 +5,7 @@ import type {
   AetherResponse,
   AetherStatus,
   AudioResponseEnd,
+  Gesture,
   QueryType,
   SystemError,
   SystemQueryResult,
@@ -38,6 +39,8 @@ export interface IClient {
   sendAudioChunk(chunk: Buffer): void;
   // Barge-in: usuário falou por cima da Aether (`audio:interrupt`).
   interruptAudio(): void;
+  // Emite um gesto detectado (Fase 2) — o backend roteia no N1 (`gesture:detected`).
+  sendGesture(gesture: Gesture, confidence?: number): void;
   // Pedido síncrono de leitura da memória (`:facts`, `:recall <q>`). Resolve
   // com o payload validado; rejeita por timeout, desconexão, system:error
   // explícito do backend, ou validação zod falhando.
