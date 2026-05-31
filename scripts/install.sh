@@ -63,6 +63,12 @@ log "Instalando backend (uv sync)"
 ( cd "$ROOT/backend" && uv sync )
 ok "backend pronto"
 
+# Browser do Web Agent (Fase 3). Idempotente; ~150MB no primeiro download
+# (fica em ~/.cache/ms-playwright). Só o Chromium — não baixamos firefox/webkit.
+log "Instalando browser do Playwright (Web Agent — Chromium)"
+( cd "$ROOT/backend" && uv run playwright install chromium )
+ok "Chromium do Playwright pronto"
+
 # ---------------------------------------------------------------------------
 # 4. Frontend
 # ---------------------------------------------------------------------------
