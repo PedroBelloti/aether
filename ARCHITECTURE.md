@@ -1010,9 +1010,22 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 ### Fase 3 — Web Agent (2-3 semanas)
 
-- Playwright integrado
-- Aether pode abrir browser, navegar, preencher forms
-- Confirmação obrigatória (settings.json: `run_web_agent: true`)
+> **Status (2026-05-31):** discovery validado (`scripts/web_agent_poc.py`) + **stack decidido**. PoC provou Playwright funcionando ponta a ponta na máquina do Belloti (Fedora 43 KDE / Wayland): subir Chromium headed, navegar, extrair e preencher+enviar form, tudo verde, latências sub-segundo. Próximo: implementação da Fase 3 propriamente.
+
+**Decisões da Fase 3 (discovery 2026-05-31):**
+
+- **Playwright Python no backend.** O web agent é lógica → mora no backend (fonte da verdade), reusando o mesmo pipeline de tool calling + audit + intent router dos outros módulos. Novo módulo `web_agent/` com `Protocol` `IWebAgent` + `ActionResult` (mesmo padrão do `system_control`).
+- **Controle via tools semânticas, NÃO agente autônomo.** Gemini orquestra via tool calling (igual ao `SystemControl`): `web_navigate(url)`, `web_extract(query)`, `web_fill(campos)`, `web_click(descrição)`. Determinístico e auditável. Loop autônomo (ver→decidir→agir) fica como evolução futura, fora da primeira entrega.
+- **Sessão: contexto fresco (anônimo) por tarefa.** Sem reusar o perfil logado do Belloti — o agente nunca age autenticado como ele. Tarefas que exigem login ficam pra uma decisão posterior (persistent context + confirmação rígida).
+- **Headed (via XWayland).** Belloti vê a Aether navegando em tempo real — combina com a "presença" do overlay e com a confirmação por ação.
+- **Permissão:** novo campo `run_web_agent: bool` em `Settings` (pydantic-settings, default `False`) + **confirmação obrigatória** antes de ações de escrita (fill/submit/click). Aether usa `settings`, não `settings.json` da ADA V2.
+
+**Achados do PoC a lembrar na implementação:**
+
+- **Fedora 43 não é "oficialmente suportado"** pelo Playwright → ele baixa o build de fallback do Ubuntu 24.04. Funcionou liso, mas monitorar em upgrades.
+- Roda via **XWayland** (`User-Agent` reporta `X11`), não Wayland nativo — estável no KDE.
+- Chromium bundled (~150MB) fica em `~/.cache/ms-playwright`; `playwright install chromium` é passo de setup (entra no `install.sh` na implementação).
+- Latências sub-segundo por ação — sem o gargalo que a voz tem.
 
 ### Fase 4 — Procedures (memória procedural)
 
