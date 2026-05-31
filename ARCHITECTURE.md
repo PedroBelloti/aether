@@ -983,10 +983,12 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 ### Fase 2 — Câmera + Gestos (2-4 semanas)
 
-- MediaPipe Hand Tracking
+> **Status (2026-05-30):** discovery validado (`scripts/gesture_poc.html`) — webcam → MediaPipe `GestureRecognizer` → palm/fist/pinch reconhecidos em tempo real. Stack decidido (ver §16). Falta montar a casca Electron e fiar os gestos no N1.
+
+- **MediaPipe Hand Tracking no frontend** (`@mediapipe/tasks-vision`, renderer JS) — palm/fist do `GestureRecognizer` built-in; pinch via distância polegar↔indicador
 - Gestos: pinch, palm, fist (referência ADA V2)
-- Gestos viram eventos no Intent Router N1
-- Frontend pode virar Electron+React aqui (CLI continua existindo como modo alternativo)
+- Gestos viram eventos no Intent Router N1 (frontend emite o gesto cru; backend N1 decide a ação)
+- **Casca de UI: Electron + React** (decidido §16) — o CLI continua existindo como modo alternativo
 
 ### Fase 3 — Web Agent (2-3 semanas)
 
@@ -1056,7 +1058,8 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 | Usar `pytest` desde Slice 0? | Slice 0 | Recomendação: sim, smoke tests pelo menos |
 | Sentry/error tracking | Pós Fase 0 | Provavelmente over-engineering pessoal |
 | Backup do `data/aether.db` | Pós Fase 0 | Importante se memória ficar valiosa |
-| Tauri vs Electron pra UI Fase 2+ | Fase 2 | Tauri é mais leve, Electron é mais batido |
+| ~~Tauri vs Electron pra UI Fase 2+~~ | **DECIDIDO 2026-05-30: Electron** | Reusa ecossistema TS/React, sem toolchain Rust novo, espelha ADA V2 (§15). |
+| ~~Onde roda o MediaPipe~~ | **DECIDIDO 2026-05-30: frontend (renderer JS)** | `@mediapipe/tasks-vision` no renderer com acesso à câmera; frontend detecta o gesto cru (IO) e emite evento, backend N1 decide a ação (lógica). Validado em discovery PoC (`scripts/gesture_poc.html`): palm/fist/pinch reconhecidos em tempo real na webcam Microdia Vitade AF. |
 
 ---
 

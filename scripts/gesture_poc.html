@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aether — Discovery PoC Fase 2 (gestos)</title>
+    <!--
+      PoC DESCARTÁVEL de discovery da Fase 2. Valida a cadeia:
+        webcam (getUserMedia) → MediaPipe GestureRecognizer → gesto na tela.
+      Não toca em package.json nem no Electron — MediaPipe vem por CDN.
+
+      Como rodar (localhost = contexto seguro, getUserMedia libera):
+        cd scripts && python3 -m http.server 8080
+        abrir http://localhost:8080/gesture_poc.html
+
+      Critério: palm / fist / pinch aparecem corretos em tempo real.
+    -->
+    <style>
+      :root {
+        --pink: #ff46a3;
+        --orchid: #a636cc;
+        --bg: #0d0b1e;
+        --ink: #f0e9ff;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+        background: var(--bg);
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        padding: 24px;
+      }
+      h1 { color: var(--pink); font-size: 18px; margin: 0; }
+      #status { color: #b9a9d6; font-size: 13px; min-height: 18px; }
+      #gesture {
+        font-size: 40px;
+        font-weight: bold;
+        color: var(--pink);
+        min-height: 48px;
+        letter-spacing: 1px;
+      }
+      #gesture small { color: #b9a9d6; font-size: 16px; font-weight: normal; }
+      /* video + canvas espelhados juntos (UX de espelho); landmarks alinham. */
+      #stage { position: relative; transform: scaleX(-1); border-radius: 12px; overflow: hidden; }
+      #stage video, #stage canvas { display: block; width: 720px; max-width: 90vw; }
+      #stage canvas { position: absolute; inset: 0; }
+      button {
+        background: var(--pink); color: #05040a; border: 0; border-radius: 8px;
+        padding: 10px 20px; font: inherit; font-weight: bold; cursor: pointer;
+      }
+      button:disabled { opacity: 0.4; cursor: default; }
+      #log {
+        width: 720px; max-width: 90vw; height: 140px; overflow-y: auto;
+        background: #05040a; border: 1px solid #4a154b; border-radius: 8px;
+        padding: 8px 12px; font-size: 12px; color: #b9a9d6; white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>✨ Aether — Discovery PoC Fase 2 · gestos (MediaPipe)</h1>
+    <div id="status">carregando modelo MediaPipe…</div>
+    <div id="gesture">—</div>
+    <button id="start" disabled>iniciar câmera</button>
+    <div id="stage">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div id="log"></div>
+
+    <script type="module">
+      import {
+        GestureRecognizer,
+        FilesetResolver,
+        DrawingUtils,
+      } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+      const $status = document.getElementById("status");
+      const $gesture = document.getElementById("gesture");
+      const $start = document.getElementById("start");
+      const $log = document.getElementById("log");
+      const video = document.getElementById("video");
+      const canvas = document.getElementById("overlay");
+      const ctx = canvas.getContext("2d");
+      const draw = new DrawingUtils(ctx);
+
+      function log(msg) {
+        const t = new Date().toLocaleTimeString("pt-BR");
+        $log.textContent = `[${t}] ${msg}\n` + $log.textContent;
+      }
+
+      let recognizer = null;
+
+      // Carrega o GestureRecognizer (palm/fist e cia. vêm prontos do modelo).
+      async function loadModel() {
+        try {
+          const vision = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm",
+          );
+          recognizer = await GestureRecognizer.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+              delegate: "GPU",
+            },
+            runningMode: "VIDEO",
+            numHands: 1,
+          });
+          $status.textContent = "modelo pronto. clique em iniciar câmera.";
+          $start.disabled = false;
+          log("modelo MediaPipe carregado");
+        } catch (err) {
+          $status.textContent = "falha ao carregar modelo: " + err.message;
+          log("ERRO modelo: " + err);
+        }
+      }
+
+      // Distância euclidiana 2D entre dois landmarks normalizados.
+      function dist(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      // Pinch não é gesto built-in: detectamos por proximidade polegar(4)↔
+      // indicador(8), normalizada pelo tamanho da mão (wrist 0 ↔ middle_mcp 9)
+      // pra ser robusto à distância da câmera.
+      function isPinch(landmarks) {
+        const handSize = dist(landmarks[0], landmarks[9]) || 1e-6;
+        const ratio = dist(landmarks[4], landmarks[8]) / handSize;
+        return ratio < 0.4;
+      }
+
+      // Traduz a saída do MediaPipe pros 3 gestos da Fase 2 (§14).
+      function classify(result) {
+        const lm = result.landmarks?.[0];
+        if (!lm) return null;
+        if (isPinch(lm)) return { name: "PINCH", score: 1, raw: "custom" };
+        const g = result.gestures?.[0]?.[0];
+        if (!g) return null;
+        if (g.categoryName === "Open_Palm") return { name: "PALM", score: g.score, raw: g.categoryName };
+        if (g.categoryName === "Closed_Fist") return { name: "FIST", score: g.score, raw: g.categoryName };
+        return { name: g.categoryName || "—", score: g.score, raw: g.categoryName };
+      }
+
+      let lastVideoTime = -1;
+      let lastEmitted = null;
+
+      function loop() {
+        if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          const result = recognizer.recognizeForVideo(video, performance.now());
+
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const lm = result.landmarks?.[0];
+          if (lm) {
+            draw.drawConnectors(lm, GestureRecognizer.HAND_CONNECTIONS, {
+              color: "#a636cc",
+              lineWidth: 3,
+            });
+            draw.drawLandmarks(lm, { color: "#ff46a3", radius: 4 });
+          }
+
+          const g = classify(result);
+          if (g) {
+            $gesture.innerHTML = `${g.name} <small>(${g.raw} · ${(g.score * 100).toFixed(0)}%)</small>`;
+            // Loga só na transição de gesto (evita flood).
+            if (g.name !== lastEmitted) {
+              lastEmitted = g.name;
+              log(`gesto: ${g.name}  [raw=${g.raw} score=${(g.score * 100).toFixed(0)}%]`);
+            }
+          } else {
+            $gesture.textContent = "—";
+            if (lastEmitted !== null) {
+              lastEmitted = null;
+              log("nenhuma mão / gesto");
+            }
+          }
+        }
+        requestAnimationFrame(loop);
+      }
+
+      async function startCamera() {
+        $start.disabled = true;
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 720, height: 540 },
+            audio: false,
+          });
+          video.srcObject = stream;
+          await video.play();
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          $status.textContent = "câmera ligada — faça palm, fist ou pinch.";
+          log(`câmera ok: ${video.videoWidth}x${video.videoHeight}`);
+          requestAnimationFrame(loop);
+        } catch (err) {
+          $status.textContent = "falha na câmera: " + err.message;
+          log("ERRO câmera: " + err);
+          $start.disabled = false;
+        }
+      }
+
+      $start.addEventListener("click", startCamera);
+      loadModel();
+    </script>
+  </body>
+</html>
