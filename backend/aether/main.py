@@ -24,11 +24,12 @@ from aether.shared.config import Settings, get_settings
 from aether.shared.errors import ConfigError
 from aether.system_control import LinuxSystemControl
 from aether.telemetry import AuditLogger, MetricsLogger, get_logger, setup_logging
+from aether.web_agent import IWebAgent, PlaywrightWebAgent
 
 
 def _build_components(
     settings: Settings,
-) -> tuple[SqliteStore, Memory, MetricsLogger, AuditLogger, Orchestrator]:
+) -> tuple[SqliteStore, Memory, MetricsLogger, AuditLogger, IWebAgent | None, Orchestrator]:
     """Constrói módulos sincronamente (sem IO ainda; o connect vem no lifespan)."""
     if not settings.google_api_key:
         raise ConfigError(
@@ -61,6 +62,14 @@ def _build_components(
         timeout_seconds=settings.gemini_classifier_timeout_seconds,
     )
     intent_router = IntentRouter(ALL_RULES, llm_classifier=classifier)
+    # Web Agent (Fase 3): só instancia quando ligado — sem custo de Playwright
+    # quando RUN_WEB_AGENT=false. O browser em si sobe lazy no primeiro uso.
+    web_agent: IWebAgent | None = None
+    if settings.run_web_agent:
+        web_agent = PlaywrightWebAgent(
+            headless=settings.web_agent_headless,
+            idle_timeout_seconds=settings.web_agent_idle_timeout_seconds,
+        )
     orchestrator = Orchestrator(
         identity=persona,
         cognition=llm,
@@ -72,8 +81,9 @@ def _build_components(
         metrics_logger=metrics,
         tomtom_api_key=settings.tomtom_api_key,
         live_cognition=live,
+        web_agent=web_agent,
     )
-    return store, memory, metrics, audit, orchestrator
+    return store, memory, metrics, audit, web_agent, orchestrator
 
 
 def main() -> None:
@@ -90,7 +100,7 @@ def main() -> None:
         live_model=settings.gemini_live_model,
     )
 
-    store, memory, metrics, audit, orchestrator = _build_components(settings)
+    store, memory, metrics, audit, web_agent, orchestrator = _build_components(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -100,6 +110,9 @@ def main() -> None:
         try:
             yield
         finally:
+            # Fecha o browser do Web Agent (se subiu) antes do banco.
+            if web_agent is not None:
+                await web_agent.aclose()
             await store.disconnect()
 
     app = build_asgi_app(orchestrator, memory, metrics, audit, lifespan=lifespan)

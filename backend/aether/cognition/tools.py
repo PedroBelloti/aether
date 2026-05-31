@@ -2,6 +2,7 @@
 longo prazo (facts) e leituras de ambiente (rede, hardware, clima) para
 Function Calling no Gemini."""
 
+import json
 import time
 from collections.abc import Awaitable, Callable
 from urllib.parse import quote_plus
@@ -11,6 +12,7 @@ import httpx
 from aether.memory.base import IMemory
 from aether.system_control.base import ISystemControl, WindowQuery
 from aether.telemetry.audit import AuditLogger
+from aether.web_agent.base import IWebAgent, WebActionResult
 
 # Open-Meteo APIs (sem chave, free tier).
 _OPEN_METEO_GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
@@ -181,6 +183,8 @@ class AetherTools:
         on_status_change: Callable[[str], Awaitable[None]] | None = None,
         cognitive_engine: str = "gemini",
         tomtom_api_key: str | None = None,
+        web_agent: IWebAgent | None = None,
+        confirm: Callable[[str], Awaitable[bool]] | None = None,
     ) -> None:
         self._system_control = system_control
         self._audit_logger = audit_logger
@@ -188,6 +192,11 @@ class AetherTools:
         self._on_status_change = on_status_change
         self._engine = cognitive_engine
         self._tomtom_api_key = tomtom_api_key
+        # Web Agent (Fase 3): None quando run_web_agent=False — as web tools nem
+        # entram em _list_tools nesse caso. `confirm` (Slice 3.2) é o gate two-way
+        # das ações de escrita; None = sem confirmação (executa direto).
+        self._web_agent = web_agent
+        self._confirm = confirm
 
     async def open_app(self, name: str) -> str:
         """Opens a graphical application on the computer.
@@ -737,6 +746,139 @@ class AetherTools:
         )
         await self._set_status("thinking")
         return summary
+
+    # --- Web Agent (Fase 3) --------------------------------------------
+
+    async def web_navigate(self, url: str) -> str:
+        """Open a web page in the browser to start or continue a web task.
+
+        Use this before extracting, filling or clicking — it's the entry point of
+        any web navigation. The browser is visible (Belloti watches) and anonymous
+        (não usa logins dele). Read-only: não precisa de confirmação.
+
+        Args:
+            url: the page address (e.g. 'example.com', 'https://news.ycombinator.com').
+        """
+        if self._web_agent is None:
+            return "Web agent desativado (RUN_WEB_AGENT=false)."
+        agent = self._web_agent
+        return await self._run_web("web_navigate", url, lambda: agent.navigate(url))
+
+    async def web_extract(self, query: str) -> str:
+        """Read the text content of the current web page.
+
+        Use after `web_navigate` to get what's on the page so you can answer Belloti
+        or decide the next step. Returns the page's visible text (truncated). Read-only.
+
+        Args:
+            query: describe what you're looking for (e.g. 'preço do produto',
+                   'título e primeiro parágrafo'). Guia sua leitura do texto retornado.
+        """
+        if self._web_agent is None:
+            return "Web agent desativado (RUN_WEB_AGENT=false)."
+        res = await self._web_agent.extract(query)
+        await self._audit_web("web_extract", query, res.success, {"query": query})
+        if not res.success:
+            return res.summary
+        # Devolve o texto cru pro Gemini ler — não só o summary.
+        return res.content or res.summary
+
+    async def web_fill(self, fields_json: str, submit: bool = False) -> str:
+        """Fill form fields on the current page, optionally submitting.
+
+        Args:
+            fields_json: a JSON object mapping each field to its value, e.g.
+                '{"custname": "Pedro", "custemail": "p@x.com"}'. As chaves podem ser
+                o name/label/placeholder do campo ou um seletor CSS.
+            submit: if True, submits the form after filling — this is a WRITE action
+                    and asks Belloti for confirmation first.
+        """
+        if self._web_agent is None:
+            return "Web agent desativado (RUN_WEB_AGENT=false)."
+        try:
+            parsed = json.loads(fields_json)
+        except json.JSONDecodeError as exc:
+            return f"fields_json inválido (esperava um objeto JSON): {exc}"
+        if not isinstance(parsed, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in parsed.items()
+        ):
+            return "fields_json deve ser um objeto JSON de strings (campo -> valor)."
+
+        if submit and not await self._confirm_write(
+            f"preencher e ENVIAR o formulário ({', '.join(parsed)})"
+        ):
+            await self._audit_web("web_fill", "submit", False, {"denied": True})
+            return "Belloti não autorizou o envio do formulário."
+
+        agent = self._web_agent
+        res = await self._run_web(
+            "web_fill",
+            "submit" if submit else "fill",
+            lambda: agent.fill(parsed, submit),
+            params={"fields": list(parsed), "submit": submit},
+        )
+        return res
+
+    async def web_click(self, description: str) -> str:
+        """Click a link or button on the current page (WRITE action — needs confirmation).
+
+        Use to follow links or press buttons. Pede confirmação ao Belloti antes de agir.
+
+        Args:
+            description: visible text or accessible name of the element
+                         (e.g. 'Comprar agora', 'Próxima página', 'Entrar').
+        """
+        if self._web_agent is None:
+            return "Web agent desativado (RUN_WEB_AGENT=false)."
+        if not await self._confirm_write(f"clicar em '{description}'"):
+            await self._audit_web("web_click", description, False, {"denied": True})
+            return f"Belloti não autorizou clicar em '{description}'."
+        agent = self._web_agent
+        return await self._run_web(
+            "web_click", description, lambda: agent.click(description)
+        )
+
+    async def _confirm_write(self, description: str) -> bool:
+        """Gate de confirmação das ações de escrita. Sem callback = autoriza (Slice 3.1)."""
+        if self._confirm is None:
+            return True
+        return await self._confirm(description)
+
+    async def _run_web(
+        self,
+        action_type: str,
+        target: str,
+        op: Callable[[], Awaitable[WebActionResult]],
+        params: dict[str, object] | None = None,
+    ) -> str:
+        """Executa a op no browser, cronometra, audita e devolve o summary pro Gemini."""
+        await self._set_status("executing")
+        started = int(time.time() * 1000)
+        res = await op()
+        duration = int(time.time() * 1000) - started
+        await self._audit_web(
+            action_type, target, res.success, params or {"target": target}, duration
+        )
+        await self._set_status("thinking")
+        return res.summary
+
+    async def _audit_web(
+        self,
+        action_type: str,
+        target: str,
+        success: bool,
+        params: dict[str, object],
+        duration_ms: int | None = None,
+    ) -> None:
+        await self._audit_logger.record_audit(
+            action_type=action_type,
+            success=success,
+            triggered_by="llm_tool_use",
+            target=target,
+            params=params,
+            cognitive_engine=self._engine,
+            duration_ms=duration_ms,
+        )
 
     async def _lookup_user_city(self) -> str:
         facts = await self._memory.get_facts()
