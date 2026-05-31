@@ -725,7 +725,10 @@ ActionResult success
 │
 ├── frontend/                   ← TYPESCRIPT
 │   ├── package.json
-│   ├── tsconfig.json
+│   ├── tsconfig.json           ← CLI
+│   ├── tsconfig.node.json      ← Electron main/preload (Fase 2)
+│   ├── tsconfig.web.json       ← renderer React (Fase 2)
+│   ├── electron.vite.config.ts ← build Electron (Fase 2)
 │   ├── README.md
 │   └── src/
 │       ├── main.ts             ← entry point CLI
@@ -736,7 +739,19 @@ ActionResult success
 │       │   ├── repl.ts
 │       │   ├── special-commands.ts
 │       │   ├── formatter.ts
-│       │   └── ansi.ts
+│       │   ├── ansi.ts
+│       │   └── keybindings.ts  ← Ctrl+Space PTT (Fase 1)
+│       ├── audio/              ← canal de voz (Fase 1)
+│       │   ├── pipe-audio.ts   ← shell-out PipeWire (mic/speaker)
+│       │   └── voice-controller.ts ← máquina de estados da conversa
+│       ├── electron/           ← Electron (Fase 2)
+│       │   ├── main.ts         ← processo main (janela translúcida)
+│       │   └── preload.ts
+│       ├── renderer/           ← app React (Fase 2): overlay + câmera + gestos
+│       │   ├── index.html
+│       │   ├── main.tsx
+│       │   ├── App.tsx
+│       │   └── styles.css
 │       └── shared/
 │           ├── schemas.ts      ← Zod (espelha pydantic)
 │           └── types.ts
@@ -983,7 +998,7 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 ### Fase 2 — Câmera + Gestos (2-4 semanas)
 
-> **Status (2026-05-30):** discovery validado (`scripts/gesture_poc.html`) — webcam → MediaPipe `GestureRecognizer` → palm/fist/pinch reconhecidos em tempo real. Stack decidido (ver §16). Falta montar a casca Electron e fiar os gestos no N1.
+> **Status (2026-05-30):** discovery validado (`scripts/gesture_poc.html`) + **casca Electron (2.0) no ar** — janela translúcida, frameless, always-on-top funcionando no KDE Wayland (electron-vite + Electron 42 + React 19). Stack decidido (ver §16). Próximo: câmera+gestos no renderer (2.1) e fiação no N1 (2.2).
 
 - **MediaPipe Hand Tracking no frontend** (`@mediapipe/tasks-vision`, renderer JS) — palm/fist do `GestureRecognizer` built-in; pinch via distância polegar↔indicador
 - Gestos: pinch, palm, fist (referência ADA V2)

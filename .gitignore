@@ -33,6 +33,10 @@ node_modules/
 npm-debug.log*
 pnpm-debug.log*
 
+# Electron-vite build output (Fase 2)
+out/
+.vite/
+
 # Editores
 .vscode/
 .idea/

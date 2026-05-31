@@ -4,22 +4,37 @@
   "private": true,
   "description": "CLI TypeScript da Aether (Fase 0). Cliente burro: I/O + Socket.IO.",
   "type": "module",
+  "main": "./out/main/main.cjs",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "electron:dev": "electron-vite dev",
+    "electron:build": "electron-vite build",
+    "electron:preview": "electron-vite preview"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["electron", "esbuild"]
   },
   "dependencies": {
     "chalk": "^5.3.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
     "socket.io-client": "^4.8.1",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "electron": "^42.3.0",
+    "electron-vite": "^5.0.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vite": "^8.0.14"
   }
 }
