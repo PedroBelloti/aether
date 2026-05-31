@@ -8,14 +8,24 @@ fluxo Gemini com tool calling do Slice 2 sem nenhuma alteração.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 from aether.cognition.base import CognitionInput, ICognitiveEngine
+from aether.cognition.live_base import (
+    ILiveAudioEngine,
+    LiveAudioOut,
+    LiveSession,
+    LiveToolCall,
+    LiveTranscriptDelta,
+    LiveTurnComplete,
+)
 from aether.cognition.llm_client import LLMClientTimeout
 from aether.cognition.tools import AetherTools
 from aether.identity.base import IIdentity
@@ -34,7 +44,13 @@ from aether.memory.base import IMemory
 from aether.memory.models import Episode
 from aether.orchestrator.session import Session, SessionManager
 from aether.shared.errors import AetherError
-from aether.shared.types import AetherResponse, Register
+from aether.shared.types import (
+    AetherResponse,
+    AudioResponseEnd,
+    AudioStart,
+    GestureDetected,
+    Register,
+)
 from aether.system_control import ISystemControl
 from aether.telemetry import MetricsLogger, get_logger
 from aether.telemetry.audit import AuditLogger
@@ -68,6 +84,7 @@ class Orchestrator:
         *,
         cognitive_engine_name: str = "gemini",
         tomtom_api_key: str | None = None,
+        live_cognition: ILiveAudioEngine | None = None,
     ) -> None:
         self._identity = identity
         self._cognition = cognition
@@ -79,6 +96,11 @@ class Orchestrator:
         self._metrics_logger = metrics_logger
         self._engine_name = cognitive_engine_name
         self._tomtom_api_key = tomtom_api_key
+        # `live_cognition` é None enquanto Belloti não tiver `GOOGLE_API_KEY` ou
+        # se o canal de voz estiver desativado por config — os handlers
+        # `handle_audio_*` levantam erro amigável nesse caso.
+        self._live_cognition = live_cognition
+        self._voice_contexts: dict[str, _VoiceContext] = {}
 
     async def handle_user_message(
         self,
@@ -88,12 +110,29 @@ class Orchestrator:
     ) -> AetherResponse:
         started_at_ms = _now_ms()
         session = self._sessions.get_or_create(session_id)
+        # Decisão arquitetural Fase 1: novo input cancela turno em andamento.
+        # Se a Aether estava falando por voz, manda interrupt no WS Live.
+        await self._cancel_prior_turn(session)
+        current = asyncio.current_task()
+        if current is not None:
+            session.set_active_turn(current)
         register = self._identity.detect_register(text)
 
-        decision = await self._intent_router.classify(text)
-        if isinstance(decision, ShortcutHit):
-            return await self._handle_shortcut(
-                decision,
+        try:
+            decision = await self._intent_router.classify(text)
+            if isinstance(decision, ShortcutHit):
+                return await self._handle_shortcut(
+                    decision,
+                    text=text,
+                    session=session,
+                    session_id=session_id,
+                    register=register,
+                    started_at_ms=started_at_ms,
+                    on_status_change=on_status_change,
+                )
+
+            # Escalate ou input vazio segue pro motor cognitivo.
+            return await self._handle_cognition(
                 text=text,
                 session=session,
                 session_id=session_id,
@@ -101,16 +140,8 @@ class Orchestrator:
                 started_at_ms=started_at_ms,
                 on_status_change=on_status_change,
             )
-
-        # Escalate ou input vazio segue pro motor cognitivo.
-        return await self._handle_cognition(
-            text=text,
-            session=session,
-            session_id=session_id,
-            register=register,
-            started_at_ms=started_at_ms,
-            on_status_change=on_status_change,
-        )
+        finally:
+            session.clear_active_turn()
 
     async def _handle_shortcut(
         self,
@@ -227,25 +258,7 @@ class Orchestrator:
             cognitive_engine=self._engine_name,
             tomtom_api_key=self._tomtom_api_key,
         )
-        available_tools = [
-            tools.open_app,
-            tools.close_app,
-            tools.open_url,
-            tools.open_file,
-            tools.list_windows,
-            tools.focus_window,
-            tools.close_window,
-            tools.switch_desktop,
-            tools.remember_fact,
-            tools.forget_fact,
-            # Ambient Awareness (v0.7.0)
-            tools.open_terminal_at,
-            tools.check_network,
-            tools.get_system_status,
-            tools.get_weather,
-            tools.show_traffic_map,
-            tools.get_traffic_info,
-        ]
+        available_tools = _list_tools(tools)
 
         cog_input = CognitionInput(
             text=text,
@@ -366,6 +379,326 @@ class Orchestrator:
         )
         return AetherResponse(text=response_text, register_=register)
 
+    # ============================================================
+    # Canal de voz (Fase 1 — Sub-slice 1.1)
+    # ============================================================
+
+    async def handle_audio_start(
+        self,
+        session_id: str,
+        audio_start: AudioStart,
+        on_response_chunk: Callable[[bytes], Awaitable[None]],
+        on_response_end: Callable[[AudioResponseEnd], Awaitable[None]],
+    ) -> None:
+        if self._live_cognition is None:
+            raise OrchestratorError(
+                "Canal de voz indisponível: live_cognition não configurado."
+            )
+
+        # Cliente pode divergir do sample rate canônico — só logamos, não
+        # rejeitamos. O CLI da Fase 1 sempre vai bater com Settings.
+        if audio_start.sample_rate != 16_000 or audio_start.channels != 1:
+            logger.warning(
+                "audio_start_nonstandard_format",
+                session_id=session_id,
+                sample_rate=audio_start.sample_rate,
+                channels=audio_start.channels,
+            )
+
+        session = self._sessions.get_or_create(session_id)
+        # Novo PTT cancela qualquer turno em andamento (texto ou voz prévia).
+        await self._cancel_prior_turn(session)
+
+        ctx = self._voice_contexts.get(session_id)
+        if ctx is None:
+            # Lazy: primeira chegada de audio:start abre WS Live.
+            ctx = await self._open_voice_context(
+                session=session,
+                session_id=session_id,
+                on_response_chunk=on_response_chunk,
+                on_response_end=on_response_end,
+            )
+            self._voice_contexts[session_id] = ctx
+        else:
+            # Reuso: WS já aberto. Atualiza callbacks (sid pode ter mudado entre
+            # reconexões do Socket.IO) e inicia novo turno limpo.
+            ctx.on_response_chunk = on_response_chunk
+            ctx.on_response_end = on_response_end
+            ctx.turn_state = _VoiceTurnState(started_at_ms=_now_ms())
+
+        await self._metrics_logger.increment("voice.turns_started")
+
+    async def handle_audio_chunk(self, session_id: str, data: bytes) -> None:
+        ctx = self._voice_contexts.get(session_id)
+        if ctx is None:
+            logger.debug("audio_chunk_without_session", session_id=session_id)
+            return
+        try:
+            await ctx.handle.send_audio_chunk(data)
+        except Exception as exc:
+            logger.warning(
+                "audio_chunk_send_failed", session_id=session_id, error=str(exc)
+            )
+
+    async def handle_audio_interrupt(self, session_id: str) -> None:
+        ctx = self._voice_contexts.get(session_id)
+        if ctx is None:
+            return
+        await ctx.handle.send_interrupt()
+        session = self._sessions.get(session_id)
+        if session is not None:
+            await self._cancel_prior_turn(session)
+        await self._metrics_logger.increment("voice.interrupts")
+
+    async def handle_audio_close(self, session_id: str) -> None:
+        ctx = self._voice_contexts.pop(session_id, None)
+        if ctx is None:
+            return
+        # Para o consumer antes de fechar o handle pra não vazar task pendente.
+        consumer = ctx.consumer_task
+        if consumer is not None and not consumer.done():
+            consumer.cancel()
+            try:
+                await consumer
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:
+                logger.debug(
+                    "voice_consumer_exit_error", session_id=session_id, error=str(exc)
+                )
+        await ctx.handle.aclose()
+        session = self._sessions.get(session_id)
+        if session is not None:
+            session.detach_voice()
+        logger.info("voice_context_closed", session_id=session_id)
+
+    async def handle_gesture(self, session_id: str, gesture: GestureDetected) -> None:
+        """N1 dos gestos (Fase 2): mapeia gesto → ação no SO/sessão.
+
+        FIST = freio de mão (barge-in/cancela turno). PINCH = toggle de voz
+        (ação plena no 2.3 — aqui só audita). PALM é tratado localmente no
+        renderer (mostra/esconde overlay); se chegar aqui, só registramos.
+        """
+        name = gesture.gesture
+        await self._metrics_logger.increment("gesture.detected", tags={"gesture": name})
+
+        if name == "fist":
+            # Corta a fala da Aether e cancela qualquer turno em andamento.
+            session = self._sessions.get(session_id)
+            if session is not None:
+                await self._cancel_prior_turn(session)
+            action_type = "gesture_stop"
+        elif name == "pinch":
+            action_type = "gesture_voice_toggle"  # ação plena no 2.3
+        else:
+            action_type = "gesture_overlay"  # PALM — local no renderer
+
+        await self._audit_logger.record_audit(
+            action_type=action_type,
+            success=True,
+            triggered_by="gesture",
+            target=name,
+        )
+        logger.info("gesture_handled", session_id=session_id, gesture=name, action=action_type)
+
+    async def _cancel_prior_turn(self, session: Session) -> None:
+        """Cancela texto em andamento e/ou interrompe Aether falando."""
+        if session.cancel_active_turn():
+            logger.debug("active_turn_cancelled", session_id=session.session_id)
+        if session.has_voice and session.voice is not None:
+            try:
+                await session.voice.send_interrupt()
+            except Exception as exc:
+                logger.debug(
+                    "voice_interrupt_failed",
+                    session_id=session.session_id,
+                    error=str(exc),
+                )
+
+    async def _open_voice_context(
+        self,
+        *,
+        session: Session,
+        session_id: str,
+        on_response_chunk: Callable[[bytes], Awaitable[None]],
+        on_response_end: Callable[[AudioResponseEnd], Awaitable[None]],
+    ) -> _VoiceContext:
+        assert self._live_cognition is not None  # checado no handle_audio_start
+        # Voz começa em registro casual por default — Belloti pode mudar depois;
+        # detecção via transcript_in fica pro Sub-slice 1.4.
+        register: Register = "casual"
+        facts = await self._memory.get_facts()
+        runtime_context = _build_runtime_context()
+        system_prompt = self._identity.build_system_prompt(
+            register, facts=facts, runtime_context=runtime_context
+        )
+
+        tools_instance = AetherTools(
+            system_control=self._system_control,
+            audit_logger=self._audit_logger,
+            memory=self._memory,
+            on_status_change=None,  # canal voz não usa status visual hoje
+            cognitive_engine=self._engine_name,
+            tomtom_api_key=self._tomtom_api_key,
+        )
+        tools_list = _list_tools(tools_instance)
+        tools_by_name: dict[str, Callable[..., Awaitable[Any]]] = {
+            fn.__name__: fn for fn in tools_list
+        }
+
+        live_session = await self._live_cognition.open_session(
+            session_id=session_id,
+            system_prompt=system_prompt,
+            available_tools=tools_list,
+        )
+        session.attach_voice(live_session)
+
+        ctx = _VoiceContext(
+            handle=live_session,
+            tools_by_name=tools_by_name,
+            on_response_chunk=on_response_chunk,
+            on_response_end=on_response_end,
+            turn_state=_VoiceTurnState(started_at_ms=_now_ms()),
+            consumer_task=None,  # set abaixo
+        )
+        ctx.consumer_task = asyncio.create_task(
+            self._consume_voice_events(session_id, ctx),
+            name=f"voice-consumer-{session_id}",
+        )
+        return ctx
+
+    async def _consume_voice_events(
+        self, session_id: str, ctx: _VoiceContext
+    ) -> None:
+        """Loop principal de eventos do stream Gemini Live.
+
+        Mapeia cada `LiveEvent` pro callback/ação correta. Persiste o `Episode`
+        no `LiveTurnComplete`. Termina quando o handle fecha (idle ou close).
+        """
+        try:
+            async for event in ctx.handle.events():
+                if isinstance(event, LiveAudioOut):
+                    try:
+                        await ctx.on_response_chunk(event.data)
+                    except Exception as exc:
+                        logger.warning(
+                            "voice_chunk_emit_failed",
+                            session_id=session_id,
+                            error=str(exc),
+                        )
+                elif isinstance(event, LiveTranscriptDelta):
+                    if event.source == "input":
+                        ctx.turn_state.transcript_in.append(event.text)
+                    else:
+                        ctx.turn_state.transcript_out.append(event.text)
+                elif isinstance(event, LiveToolCall):
+                    await self._handle_voice_tool_call(session_id, ctx, event)
+                elif isinstance(event, LiveTurnComplete):
+                    await self._finalize_voice_turn(session_id, ctx)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error(
+                "voice_consumer_failed", session_id=session_id, error=str(exc)
+            )
+
+    async def _handle_voice_tool_call(
+        self, session_id: str, ctx: _VoiceContext, call: LiveToolCall
+    ) -> None:
+        fn = ctx.tools_by_name.get(call.name)
+        if fn is None:
+            logger.warning(
+                "voice_tool_unknown",
+                session_id=session_id,
+                name=call.name,
+            )
+            await ctx.handle.send_tool_response(
+                call.id, call.name, {"error": "tool desconhecida"}
+            )
+            return
+
+        started_ms = _now_ms()
+        try:
+            result = await fn(**call.args)
+        except Exception as exc:
+            logger.warning(
+                "voice_tool_failed",
+                session_id=session_id,
+                name=call.name,
+                error=str(exc),
+            )
+            await ctx.handle.send_tool_response(
+                call.id, call.name, {"error": str(exc)}
+            )
+            return
+        finally:
+            duration_ms = _now_ms() - started_ms
+            await self._metrics_logger.timing(
+                "voice.tool_latency",
+                value_ms=float(duration_ms),
+                tags={"tool": call.name},
+            )
+
+        ctx.turn_state.tools_executed += 1
+        # AetherTools devolve dict serializável — passa direto pro Live.
+        payload = result if isinstance(result, dict) else {"result": result}
+        await ctx.handle.send_tool_response(call.id, call.name, payload)
+
+    async def _finalize_voice_turn(
+        self, session_id: str, ctx: _VoiceContext
+    ) -> None:
+        transcript_in = "".join(ctx.turn_state.transcript_in).strip()
+        transcript_out = "".join(ctx.turn_state.transcript_out).strip()
+        latency_ms = _now_ms() - ctx.turn_state.started_at_ms
+
+        # Avisa o frontend antes de tocar o banco — UX não espera persistência.
+        try:
+            await ctx.on_response_end(
+                AudioResponseEnd(
+                    transcript_in=transcript_in or None,
+                    transcript_out=transcript_out or None,
+                    latency_ms=latency_ms,
+                )
+            )
+        except Exception as exc:
+            logger.warning(
+                "voice_response_end_emit_failed",
+                session_id=session_id,
+                error=str(exc),
+            )
+
+        # Só persiste se houve conteúdo — turnos vazios (e.g. ruído) não viram episode.
+        if transcript_in or transcript_out:
+            session = self._sessions.get_or_create(session_id)
+            session.add_turn("user", transcript_in or "[áudio sem transcript]")
+            session.add_turn("model", transcript_out or "[sem resposta textual]")
+            episode = Episode(
+                id=str(uuid.uuid4()),
+                session_id=session_id,
+                timestamp=_now_ms(),
+                cognitive_engine=self._engine_name,
+                input_modality="voice",
+                user_input=transcript_in or "[áudio sem transcript]",
+                aether_response=transcript_out or "[sem resposta textual]",
+                tokens_used=None,  # Live não reporta tokens hoje
+                latency_ms=latency_ms,
+            )
+            await self._memory.record_episode(episode)
+
+        await self._metrics_logger.timing(
+            "voice.turn_latency", value_ms=float(latency_ms)
+        )
+        logger.info(
+            "voice_turn_handled",
+            session_id=session_id,
+            latency_ms=latency_ms,
+            tools_executed=ctx.turn_state.tools_executed,
+            transcript_in_chars=len(transcript_in),
+            transcript_out_chars=len(transcript_out),
+        )
+        # Reset do turn state pra acumulação do próximo turno.
+        ctx.turn_state = _VoiceTurnState(started_at_ms=_now_ms())
+
     async def _run_action(
         self, spec: ActionSpec
     ) -> tuple[bool, str, str, dict[str, Any]]:
@@ -468,3 +801,60 @@ def _build_runtime_context() -> dict[str, str]:
         "Sistema Operacional": "Fedora KDE Plasma",
         "Servidor de Display": display,
     }
+
+
+def _list_tools(tools: AetherTools) -> list[Callable[..., Awaitable[Any]]]:
+    """Lista canônica de tools expostas pro motor cognitivo (texto e voz).
+
+    Mantida fora de `_handle_cognition`/`_open_voice_context` pra garantir que
+    os dois canais enxergam exatamente as mesmas funções.
+    """
+    return [
+        tools.open_app,
+        tools.close_app,
+        tools.open_url,
+        tools.open_file,
+        tools.list_windows,
+        tools.focus_window,
+        tools.close_window,
+        tools.switch_desktop,
+        tools.remember_fact,
+        tools.forget_fact,
+        # Ambient Awareness (v0.7.0)
+        tools.open_terminal_at,
+        tools.check_network,
+        tools.get_system_status,
+        tools.get_weather,
+        tools.show_traffic_map,
+        tools.get_traffic_info,
+    ]
+
+
+# ============================================================
+# Estado interno do canal de voz (Sub-slice 1.1)
+# ============================================================
+
+
+@dataclass
+class _VoiceTurnState:
+    """Acumula transcripts + métricas do turno em andamento.
+
+    Resetado a cada `LiveTurnComplete` e a cada novo `audio:start` (PTT novo).
+    """
+
+    started_at_ms: int
+    transcript_in: list[str] = field(default_factory=list)
+    transcript_out: list[str] = field(default_factory=list)
+    tools_executed: int = 0
+
+
+@dataclass
+class _VoiceContext:
+    """Recursos vivos de uma sessão de voz (WS + consumer task + callbacks)."""
+
+    handle: LiveSession
+    tools_by_name: dict[str, Callable[..., Awaitable[Any]]]
+    on_response_chunk: Callable[[bytes], Awaitable[None]]
+    on_response_end: Callable[[AudioResponseEnd], Awaitable[None]]
+    turn_state: _VoiceTurnState
+    consumer_task: asyncio.Task[None] | None

@@ -8,12 +8,15 @@ import type { IClient, IClientHandlers } from 'client/types';
 import {
   AetherResponseSchema,
   AetherStatusSchema,
+  AudioResponseEndSchema,
+  AudioStartSchema,
+  GestureDetectedSchema,
   SystemErrorSchema,
   SystemQueryResultSchema,
   SystemQuerySchema,
   UserMessageSchema,
 } from 'shared/schemas';
-import type { QueryType, SystemQueryResult } from 'shared/types';
+import type { Gesture, QueryType, SystemQueryResult } from 'shared/types';
 
 export interface SocketClientConfig {
   host: string;
@@ -60,6 +63,31 @@ export class SocketClient implements IClient {
       this.parseAndDispatch('system:error', data, SystemErrorSchema, this.handlers.onError);
     });
 
+    // Canal de voz (Fase 1) ---------------------------------------------------
+
+    socket.on('audio:started', () => this.handlers.onAudioStarted());
+
+    socket.on('audio:response_chunk', (data: unknown) => {
+      // Chunk binário cru — não passa por zod. Normalizamos pra Uint8Array sem
+      // tocar no global `Buffer` (que não existe no renderer Electron). O Buffer
+      // do Node É um Uint8Array, então `instanceof Uint8Array` cobre os dois.
+      const chunk = toUint8Array(data);
+      if (chunk) {
+        this.handlers.onAudioResponseChunk(chunk);
+        return;
+      }
+      this.handlers.onInvalidPayload('audio:response_chunk', 'chunk não-binário');
+    });
+
+    socket.on('audio:response_end', (data: unknown) => {
+      this.parseAndDispatch(
+        'audio:response_end',
+        data,
+        AudioResponseEndSchema,
+        this.handlers.onAudioResponseEnd,
+      );
+    });
+
     return new Promise((resolve, reject) => {
       const onceConnect = (): void => {
         socket.off('connect_error', onceError);
@@ -88,6 +116,35 @@ export class SocketClient implements IClient {
     }
     const payload = UserMessageSchema.parse({ text });
     this.socket.emit('user:message', payload);
+  }
+
+  startAudio(sampleRate?: number, channels?: number): void {
+    if (!this.socket?.connected) {
+      this.handlers.onInvalidPayload('audio:start', 'socket desconectado');
+      return;
+    }
+    // Zod aplica os defaults (16 kHz mono) quando os args vêm undefined.
+    const payload = AudioStartSchema.parse({ sample_rate: sampleRate, channels });
+    this.socket.emit('audio:start', payload);
+  }
+
+  sendAudioChunk(chunk: Uint8Array): void {
+    // Bytes crus — sem envelope JSON, sem zod. socket.io-client serializa
+    // Uint8Array/Buffer como binário. Silencioso se desconectado: a captura
+    // pode adiantar um chunk durante uma reconexão e não vale derrubar nada.
+    if (!this.socket?.connected) return;
+    this.socket.emit('audio:chunk', chunk);
+  }
+
+  interruptAudio(): void {
+    if (!this.socket?.connected) return;
+    this.socket.emit('audio:interrupt', {});
+  }
+
+  sendGesture(gesture: Gesture, confidence = 1): void {
+    if (!this.socket?.connected) return;
+    const payload = GestureDetectedSchema.parse({ gesture, confidence });
+    this.socket.emit('gesture:detected', payload);
   }
 
   sendSystemQuery(
@@ -162,4 +219,15 @@ export class SocketClient implements IClient {
     }
     handler(parsed.data);
   }
+}
+
+// Normaliza o que o socket.io entrega como binário (Buffer no Node, ArrayBuffer
+// ou TypedArray no browser) num Uint8Array, sem referenciar o global `Buffer`.
+function toUint8Array(data: unknown): Uint8Array | null {
+  if (data instanceof Uint8Array) return data; // cobre Buffer do Node também
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return null;
 }

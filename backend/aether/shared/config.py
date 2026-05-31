@@ -43,6 +43,19 @@ class Settings(BaseSettings):
     # Confidence mínima pra N3 disparar atalho sem escalar pro full Flash.
     gemini_classifier_threshold: float = 0.7
 
+    # Gemini Live (Fase 1) — FULL DUPLEX áudio↔áudio.
+    # IMPORTANTE: a família `*-native-audio-*` só faz text→audio. Pro audio→audio
+    # bidirecional (que é o uso da Aether) é preciso a família `*-live-*`.
+    # Validado por PoC em 2026-05-28: native-audio engasga silenciosamente em
+    # audio-in; o `gemini-3.1-flash-live-preview` aceita e responde.
+    # Sem snapshot datado disponível ainda — quando aparecer, fixar aqui.
+    gemini_live_model: str = "gemini-3.1-flash-live-preview"
+    # WS Live é caro de reabrir — mantém aberto entre PTTs, fecha após inatividade.
+    gemini_live_idle_timeout_seconds: float = 300.0
+    # Sample rates nativos do Gemini Live (não reamostramos localmente).
+    audio_input_sample_rate: int = 16_000
+    audio_output_sample_rate: int = 24_000
+
     # TomTom Traffic API — opcional. Habilita a tool `get_traffic_info`.
     # Free tier 2500 req/dia em https://developer.tomtom.com (sem cartão).
     # Sem chave, a tool devolve mensagem amigável pedindo configuração.

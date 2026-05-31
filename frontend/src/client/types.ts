@@ -4,6 +4,8 @@
 import type {
   AetherResponse,
   AetherStatus,
+  AudioResponseEnd,
+  Gesture,
   QueryType,
   SystemError,
   SystemQueryResult,
@@ -17,6 +19,12 @@ export interface IClientHandlers {
   onError: (error: SystemError) => void;
   // Erro local de validação (payload do backend não bate com schema).
   onInvalidPayload: (event: string, issue: string) => void;
+  // Canal de voz (Fase 1). Backend confirmou que o WS Gemini Live abriu.
+  onAudioStarted: () => void;
+  // Chunk de áudio cru da resposta da Aether (PCM s16le 24 kHz mono).
+  onAudioResponseChunk: (chunk: Uint8Array) => void;
+  // Turno de fala da Aether terminou — carrega transcript e latência.
+  onAudioResponseEnd: (payload: AudioResponseEnd) => void;
 }
 
 export interface IClient {
@@ -24,6 +32,15 @@ export interface IClient {
   disconnect(): void;
   sendUserMessage(text: string): void;
   isConnected(): boolean;
+  // Abre o canal de voz: emite `audio:start` (WS Gemini Live lazy no backend).
+  // O cliente só deve emitir chunks depois do callback `onAudioStarted`.
+  startAudio(sampleRate?: number, channels?: number): void;
+  // Empurra um bloco de PCM s16le 16 kHz mono cru pro backend (`audio:chunk`).
+  sendAudioChunk(chunk: Uint8Array): void;
+  // Barge-in: usuário falou por cima da Aether (`audio:interrupt`).
+  interruptAudio(): void;
+  // Emite um gesto detectado (Fase 2) — o backend roteia no N1 (`gesture:detected`).
+  sendGesture(gesture: Gesture, confidence?: number): void;
   // Pedido síncrono de leitura da memória (`:facts`, `:recall <q>`). Resolve
   // com o payload validado; rejeita por timeout, desconexão, system:error
   // explícito do backend, ou validação zod falhando.

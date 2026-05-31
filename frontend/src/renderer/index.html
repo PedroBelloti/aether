@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      CSP relaxada o suficiente pro MediaPipe: 'wasm-unsafe-eval' (WebAssembly),
+      connect a jsdelivr (wasm) + storage.googleapis (modelo .task), e blob: pra
+      worker/video/canvas. JS da app continua só 'self' (bundle do vite).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; script-src-elem 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com http://127.0.0.1:8765 ws://127.0.0.1:8765; worker-src 'self' blob: https://cdn.jsdelivr.net;"
+    />
+    <title>Aether</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

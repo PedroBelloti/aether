@@ -432,6 +432,18 @@ interface ICliClient {
 
 **Stack:** `socket.io-client`, `readline`, `chalk`. Sem framework.
 
+**Áudio (Fase 1+) — shell-out PipeWire (decisão 2026-05-28):**
+
+O CLI Node não captura nem reproduz PCM nativamente. Em vez de antecipar Electron (Fase 2) ou adicionar binding nativo, o I/O de áudio reusa **shell-out** pras ferramentas do PipeWire — mesmo padrão que o `SystemControl` já usa pra `wmctrl`/`kioclient5`. Sem dependência nativa nova.
+
+- **Captura (mic → backend):** `pw-record --rate=16000 --channels=1 --format=s16 -` → stdout = PCM `s16le` 16 kHz mono → cada bloco vira evento `audio:chunk` (binário).
+- **Playback (backend → speakers):** evento `audio:response_chunk` (PCM `s16le` 24 kHz mono) → escrito no stdin de `pw-play --rate=24000 --channels=1 --format=s16 -`.
+- **Fallback:** `parec`/`pacat` (PulseAudio) quando `pw-*` ausente; `arecord`/`aplay` (ALSA) como último recurso.
+- **Push-to-talk:** **Ctrl+Space** engata/desengata a captura (liga/desliga o `pw-record`). Fora do PTT, nada é enviado. Indicador visual de captura no REPL.
+- **Sample rates** são os nativos do Gemini Live (**16 kHz in / 24 kHz out**) — o cliente não reamostra localmente, só repassa bytes.
+
+Runtime de referência (Fedora KDE do Belloti, validado 2026-05-28): PulseAudio sobre PipeWire 1.4.11, pacote `pipewire-utils` (`pw-record`/`pw-play`/`pw-cat` presentes).
+
 ---
 
 ## 7. Sistema de Modos (descartado)
@@ -713,7 +725,10 @@ ActionResult success
 │
 ├── frontend/                   ← TYPESCRIPT
 │   ├── package.json
-│   ├── tsconfig.json
+│   ├── tsconfig.json           ← CLI
+│   ├── tsconfig.node.json      ← Electron main/preload (Fase 2)
+│   ├── tsconfig.web.json       ← renderer React (Fase 2)
+│   ├── electron.vite.config.ts ← build Electron (Fase 2)
 │   ├── README.md
 │   └── src/
 │       ├── main.ts             ← entry point CLI
@@ -724,7 +739,19 @@ ActionResult success
 │       │   ├── repl.ts
 │       │   ├── special-commands.ts
 │       │   ├── formatter.ts
-│       │   └── ansi.ts
+│       │   ├── ansi.ts
+│       │   └── keybindings.ts  ← Ctrl+Space PTT (Fase 1)
+│       ├── audio/              ← canal de voz (Fase 1)
+│       │   ├── pipe-audio.ts   ← shell-out PipeWire (mic/speaker)
+│       │   └── voice-controller.ts ← máquina de estados da conversa
+│       ├── electron/           ← Electron (Fase 2)
+│       │   ├── main.ts         ← processo main (janela translúcida)
+│       │   └── preload.ts
+│       ├── renderer/           ← app React (Fase 2): overlay + câmera + gestos
+│       │   ├── index.html
+│       │   ├── main.tsx
+│       │   ├── App.tsx
+│       │   └── styles.css
 │       └── shared/
 │           ├── schemas.ts      ← Zod (espelha pydantic)
 │           └── types.ts
@@ -841,6 +868,7 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 | `user:message` | `{text, sessionId?}` | Belloti digitou algo |
 | `system:query` | `{type, params}` | `:facts`, `:recall`, `:metrics`, `:audit` |
 | `connection:start` | `{clientVersion}` | Handshake inicial |
+| `gesture:detected` | `{gesture, confidence}` | Gesto reconhecido no renderer (Fase 2). `gesture ∈ {palm,fist,pinch}`. Snake_case, espelha o pydantic `GestureDetected`. PALM é tratado local no renderer; FIST/PINCH roteados pelo N1. |
 
 **Backend → Frontend:**
 
@@ -854,13 +882,16 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 
 ### Eventos Fase 1+ (Gemini Live)
 
+Áudio trafega como **PCM `s16le` mono** cru (binário Socket.IO): mic em 16 kHz, resposta da Aether em 24 kHz — sample rates nativos do Gemini Live. Captura/playback no cliente via shell-out PipeWire (ver §6.8).
+
 | Evento | Direção | Payload |
 |---|---|---|
-| `audio:chunk` | Frontend → Backend | bytes (PCM) |
-| `audio:start` | Frontend → Backend | `{sampleRate, channels}` |
-| `audio:interrupt` | Frontend → Backend | `{}` (usuário falou por cima) |
-| `audio:response_chunk` | Backend → Frontend | bytes (PCM) |
-| `audio:response_end` | Backend → Frontend | `{}` |
+| `audio:start` | Frontend → Backend | `{sample_rate, channels, session_id?}` — abre o WS Live (lazy, na 1ª chegada). Campos snake_case (espelham o pydantic `AudioStart`); o frontend manda snake_case. |
+| `audio:started` | Backend → Frontend | `{}` — handshake pronto; só então o cliente emite `audio:chunk` (evita race) |
+| `audio:chunk` | Frontend → Backend | bytes (PCM `s16le` 16 kHz mono) |
+| `audio:interrupt` | Frontend → Backend | `{}` — usuário falou por cima (barge-in) |
+| `audio:response_chunk` | Backend → Frontend | bytes (PCM `s16le` 24 kHz mono) |
+| `audio:response_end` | Backend → Frontend | `{}` — turno de fala da Aether terminou |
 
 ### Reconexão
 
@@ -947,18 +978,35 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 
 ### Fase 1 — Integração Gemini Live Audio (5-10 dias)
 
-- `LiveAudioClient` com WebSocket pro Gemini Live
-- Cliente de áudio no frontend (captura mic, reproduz speakers)
-- Frontend: indicador visual de captura + onda de áudio
-- Canal de voz ativado (mesmo motor cognitivo do texto, novo canal)
-- Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0
+> **Status (2026-05-30):** canal de voz **funcionando ponta a ponta** na branch `phase-1-voice`. Conversa contínua validada no headset (captura → Gemini Live → playback automático). Falta polish de latência e validação dedicada do tool calling por voz.
 
-### Fase 2 — Câmera + Gestos (2-4 semanas)
+**Entregáveis:**
+- ✅ `LiveAudioClient` com WebSocket pro Gemini Live (sessão persistente, idle 300s, tool-call manual)
+- ✅ Cliente de áudio no frontend (`frontend/src/audio/pipe-audio.ts`) — captura/playback via shell-out PipeWire (ver §6.8)
+- ✅ Frontend: indicador visual (🔴 ouvindo / 🔊 falando) + toggle de conversa (Ctrl+Space e `:voice`)
+- ✅ Canal de voz ativado (mesmo motor cognitivo do texto, novo canal) — conversa contínua multi-turno
+- 🟡 Tool calling do Gemini Live reusando o mesmo SystemControl da Fase 0 — `tools_executed=1` já observado em log; falta teste E2E dedicado
 
-- MediaPipe Hand Tracking
-- Gestos: pinch, palm, fist (referência ADA V2)
-- Gestos viram eventos no Intent Router N1
-- Frontend pode virar Electron+React aqui (CLI continua existindo como modo alternativo)
+**Decisões arquiteturais da Fase 1:**
+
+- **Modelo:** `gemini-3.1-flash-live-preview` (família `*-live-*`). PoC de 2026-05-28 mostrou que a família `*-native-audio-*` só faz text→audio e engasga silenciosamente no audio-in; a `*-live-*` faz o **audio↔audio bidirecional** que a Aether precisa. Config: `gemini_live_model` em `shared/config.py`.
+- **Áudio:** PCM `s16le` mono, **16 kHz na entrada / 24 kHz na saída** (sample rates nativos do Gemini Live; sem reamostragem local).
+- **I/O do CLI: shell-out PipeWire** (`pw-record`/`pw-play`, fallback `parec`/`pacat`) — sem dependência nativa, sem antecipar Electron (que segue na Fase 2). Flags e detalhes em §6.8.
+- **Modelo de interação: conversa contínua, não push-to-talk por turno.** Ctrl+Space (ou `:voice`) liga/desliga a conversa inteira; o mic fica aberto e o **VAD do Gemini Live (server-side)** gerencia os turnos. O usuário fala, a Aether responde, e ele continua sem reapertar nada.
+- **Half-duplex (sem AEC):** o mic é silenciado enquanto a Aether fala e só reabre quando o playback **drena de fato** (`SpeakerPlayer.onPlaybackEnd`). Sem isso, o mic capta a própria voz dela, o VAD interpreta como fala do usuário e ela se interrompe num loop de feedback. Tradeoff: sem barge-in por voz — interromper = Ctrl+Space encerra a conversa. Barge-in real exigiria cancelamento de eco (futuro).
+- **WS Live persistente** entre conversas, fechado após `gemini_live_idle_timeout_seconds` (300s) de inatividade — reabrir o WS é caro. O `_runner` do `LiveAudioClient` reabre `session.receive()` a cada turno (`while not closed`) mantendo a mesma conexão; `receive()` esgota ao fim de cada turno.
+- **Protocolo:** eventos `audio:*` documentados em §12.
+
+### Fase 2 — Câmera + Gestos (FECHADA — tag `v2.0.0-phase2`)
+
+> **Status (2026-05-31):** Fase 2 **fechada**. Overlay Electron + React translúcido (2.0), MediaPipe no renderer reconhecendo PINCH/FIST/PALM (2.1), gestos fiados no Intent Router N1 do backend (2.2), voz no renderer via Web Audio (2.3), e polish final (2.4): overlay limpo e reativo ao estado de voz + toggle de debug Ctrl+D. Stack decidido em §16.
+
+- ✅ **MediaPipe Hand Tracking no frontend** (`@mediapipe/tasks-vision`, renderer JS) — palm/fist do `GestureRecognizer` built-in; pinch via distância polegar↔indicador
+- ✅ Gestos: pinch, palm, fist (referência ADA V2) — PINCH=toggle voz, FIST=barge-in, PALM=esconde overlay
+- ✅ Gestos viram eventos no Intent Router N1 (frontend emite o gesto cru via `gesture:detected`; backend N1 decide a ação)
+- ✅ **Casca de UI: Electron + React** (decidido §16) — o CLI continua existindo como modo alternativo
+- ✅ Voz no overlay via Web Audio (mic 16k / playback 24k), espelhando o `VoiceController` do CLI
+- 🟡 Herda o follow-up da Fase 1: latência do primeiro chunk (~5s vs alvo 500ms §9)
 
 ### Fase 3 — Web Agent (2-3 semanas)
 
@@ -994,7 +1042,7 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 |---|---|---|
 | Backend | Python 3.11 + FastAPI + Socket.IO | ✓ idem |
 | Frontend | TypeScript + Electron + React | ✓ TS desde Fase 0 (Electron Fase 2+) |
-| LLM voz | Gemini 2.5 Native Audio | ✓ idem |
+| LLM voz | Gemini 2.5 Native Audio | Gemini 3.1 Flash Live (`*-live-*`) — native-audio não faz audio-in bidirecional (ver §14) |
 | Comunicação | Socket.IO WS | ✓ idem |
 | Tool calling | Gemini tool calls → ações locais | ✓ idem |
 | Tool permissions | `settings.json` granular | ✓ adaptado |
@@ -1028,7 +1076,8 @@ Aether se inspira fortemente em [ADA V2 por Nazir Louis](https://github.com/nazi
 | Usar `pytest` desde Slice 0? | Slice 0 | Recomendação: sim, smoke tests pelo menos |
 | Sentry/error tracking | Pós Fase 0 | Provavelmente over-engineering pessoal |
 | Backup do `data/aether.db` | Pós Fase 0 | Importante se memória ficar valiosa |
-| Tauri vs Electron pra UI Fase 2+ | Fase 2 | Tauri é mais leve, Electron é mais batido |
+| ~~Tauri vs Electron pra UI Fase 2+~~ | **DECIDIDO 2026-05-30: Electron** | Reusa ecossistema TS/React, sem toolchain Rust novo, espelha ADA V2 (§15). |
+| ~~Onde roda o MediaPipe~~ | **DECIDIDO 2026-05-30: frontend (renderer JS)** | `@mediapipe/tasks-vision` no renderer com acesso à câmera; frontend detecta o gesto cru (IO) e emite evento, backend N1 decide a ação (lógica). Validado em discovery PoC (`scripts/gesture_poc.html`): palm/fist/pinch reconhecidos em tempo real na webcam Microdia Vitade AF. |
 
 ---
 
