@@ -26,6 +26,9 @@ class Persona:
         self._register_technical = _read_prompt("register_technical.md")
         self._register_casual = _read_prompt("register_casual.md")
         self._channel_addendum = _read_prompt("gemini_text_addendum.md")
+        # Injetado só quando o web agent está ligado (Fase 3) — evita descrever
+        # tools que não estão expostas quando run_web_agent=false.
+        self._web_agent_addendum = _read_prompt("web_agent_addendum.md")
 
     def detect_register(self, text: str) -> Register:
         return detect_register(text)
@@ -35,19 +38,24 @@ class Persona:
         register: Register,
         facts: list[Fact] | None = None,
         runtime_context: dict[str, str] | None = None,
+        *,
+        web_agent_enabled: bool = False,
     ) -> str:
         """Concatena base + fragmento de registro + addendum + facts + runtime.
 
         `facts` (Slice 4) e `runtime_context` (patch pós-Slice 5) são opcionais
         — sem nenhum, o prompt é equivalente ao pré-Slice 4. `runtime_context`
         é a injeção dinâmica de data/hora/SO que dá ao Gemini consciência
-        temporal sem custar tool calling.
+        temporal sem custar tool calling. `web_agent_enabled` (Fase 3) injeta a
+        seção que ensina a preferir as web tools ao `open_url` quando precisa LER.
         """
         sections = [
             self._system_base,
             self._register_technical if register == "technical" else self._register_casual,
             self._channel_addendum,
         ]
+        if web_agent_enabled:
+            sections.append(self._web_agent_addendum)
         if facts:
             sections.append(_format_facts_block(facts))
         if runtime_context:

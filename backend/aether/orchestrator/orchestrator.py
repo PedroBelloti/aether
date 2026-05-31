@@ -251,7 +251,10 @@ class Orchestrator:
         facts = await self._memory.get_facts()
         runtime_context = _build_runtime_context()
         system_prompt = self._identity.build_system_prompt(
-            register, facts=facts, runtime_context=runtime_context
+            register,
+            facts=facts,
+            runtime_context=runtime_context,
+            web_agent_enabled=self._web_agent is not None,
         )
         history_before = session.get_history()
 

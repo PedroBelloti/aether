@@ -31,14 +31,18 @@ Classifique a intenção do usuário em uma das 6 ações abaixo ou em "none".
 Ações disponíveis:
 - open_app_by_name: abrir aplicação. params: {{"name": "<nome do app>"}}
 - close_app_by_name: fechar aplicação. params: {{"name": "<nome do app>"}}
-- open_url: abrir URL no browser. params: {{"url": "<url completa>"}}
+- open_url: SÓ abrir uma URL no browser pro usuário ver (fire-and-forget, só o ato
+  de abrir). params: {{"url": "<url completa>"}}. NÃO use se o usuário também quer que
+  a assistente LEIA, resuma, confira, extraia, preencha ou clique em algo na página
+  — isso é ação composta → use "none".
 - focus_window_by_title: focar janela existente. params: {{"title": "<termo do título>"}}
 - list_windows: listar janelas. params: {{}}
 - switch_desktop: trocar de virtual desktop. params: {{"n": "<número como string>"}}
 
 Se a entrada NÃO bate em nenhuma ação clara (é pergunta, conversa, ação composta,
-combinação de várias ações, ou está fora de escopo), responda com rule="none"
-e confidence=0.
+combinação de várias ações, pedido pra LER/RESUMIR/EXTRAIR/PREENCHER/conferir o
+conteúdo de um site, ou está fora de escopo), responda com rule="none" e
+confidence=0.
 
 Use confidence pra refletir sua certeza (0.0 a 1.0). Não invente nomes de apps
 nem URLs — use só o que o usuário citou explicitamente.

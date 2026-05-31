@@ -246,7 +246,12 @@ class AetherTools:
         return res.summary
 
     async def open_url(self, url: str) -> str:
-        """Opens a website URL in the default web browser.
+        """Opens a website in the user's DEFAULT browser (fire-and-forget).
+
+        Só abre o site no navegador do Belloti pra ELE ver — você NÃO consegue ler
+        nem interagir com a página depois. Se ele pedir pra você LER, resumir,
+        conferir, extrair, preencher ou clicar em algo numa página, use
+        `web_navigate` (quando disponível), não esta.
 
         Args:
             url: The URL of the website to open (e.g., 'google.com', 'github.com').
@@ -750,11 +755,15 @@ class AetherTools:
     # --- Web Agent (Fase 3) --------------------------------------------
 
     async def web_navigate(self, url: str) -> str:
-        """Open a web page in the browser to start or continue a web task.
+        """Open a web page in a browser that YOU (Aether) control and can read.
 
-        Use this before extracting, filling or clicking — it's the entry point of
-        any web navigation. The browser is visible (Belloti watches) and anonymous
-        (não usa logins dele). Read-only: não precisa de confirmação.
+        Use ESTA — não a `open_url` — sempre que o Belloti quiser que você olhe a
+        página de fato: ler, resumir, conferir, extrair informação, ou em seguida
+        preencher/clicar. É o ponto de entrada de qualquer tarefa web; depois de
+        abrir, chame `web_extract` pra ler o conteúdo. A janela é visível (ele
+        acompanha) e anônima (sem os logins dele). Read-only, não pede confirmação.
+
+        Contraste: `open_url` só abre no navegador padrão dele e você fica cega.
 
         Args:
             url: the page address (e.g. 'example.com', 'https://news.ycombinator.com').
