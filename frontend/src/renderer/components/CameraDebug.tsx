@@ -1,5 +1,6 @@
 // Widget discreto de debug: miniatura da câmera com landmarks + gesto atual.
-// Some no canto; no 2.4 a gente esconde/torna opcional.
+// Fica escondido por padrão (overlay limpo); `visible` liga em debug. O vídeo/canvas
+// NUNCA desmontam — são a fonte dos frames pro GestureRecognizer; esconder é só opacity.
 import { useRef } from 'react';
 import type { JSX } from 'react';
 
@@ -15,15 +16,17 @@ const STATUS_LABEL: Record<string, string> = {
 export interface CameraDebugProps {
   // Disparado na transição de gesto (App fia pra ação: backend / overlay).
   readonly onGesture?: (reading: GestureReading | null) => void;
+  // Mostra a miniatura+landmarks. Default escondido (mas a câmera segue rodando).
+  readonly visible?: boolean;
 }
 
-export function CameraDebug({ onGesture }: CameraDebugProps): JSX.Element {
+export function CameraDebug({ onGesture, visible = false }: CameraDebugProps): JSX.Element {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { status, reading, error } = useGestureRecognizer(videoRef, canvasRef, onGesture);
 
   return (
-    <div className="cam-debug">
+    <div className={visible ? 'cam-debug' : 'cam-debug cam-debug--hidden'}>
       <div className="cam-frame">
         <video ref={videoRef} muted playsInline />
         <canvas ref={canvasRef} />

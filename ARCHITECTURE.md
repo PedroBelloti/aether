@@ -997,14 +997,16 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 - **WS Live persistente** entre conversas, fechado após `gemini_live_idle_timeout_seconds` (300s) de inatividade — reabrir o WS é caro. O `_runner` do `LiveAudioClient` reabre `session.receive()` a cada turno (`while not closed`) mantendo a mesma conexão; `receive()` esgota ao fim de cada turno.
 - **Protocolo:** eventos `audio:*` documentados em §12.
 
-### Fase 2 — Câmera + Gestos (2-4 semanas)
+### Fase 2 — Câmera + Gestos (FECHADA — tag `v2.0.0-phase2`)
 
-> **Status (2026-05-30):** discovery validado (`scripts/gesture_poc.html`) + **casca Electron (2.0) no ar** — janela translúcida, frameless, always-on-top funcionando no KDE Wayland (electron-vite + Electron 42 + React 19). Stack decidido (ver §16). Próximo: câmera+gestos no renderer (2.1) e fiação no N1 (2.2).
+> **Status (2026-05-31):** Fase 2 **fechada**. Overlay Electron + React translúcido (2.0), MediaPipe no renderer reconhecendo PINCH/FIST/PALM (2.1), gestos fiados no Intent Router N1 do backend (2.2), voz no renderer via Web Audio (2.3), e polish final (2.4): overlay limpo e reativo ao estado de voz + toggle de debug Ctrl+D. Stack decidido em §16.
 
-- **MediaPipe Hand Tracking no frontend** (`@mediapipe/tasks-vision`, renderer JS) — palm/fist do `GestureRecognizer` built-in; pinch via distância polegar↔indicador
-- Gestos: pinch, palm, fist (referência ADA V2)
-- Gestos viram eventos no Intent Router N1 (frontend emite o gesto cru; backend N1 decide a ação)
-- **Casca de UI: Electron + React** (decidido §16) — o CLI continua existindo como modo alternativo
+- ✅ **MediaPipe Hand Tracking no frontend** (`@mediapipe/tasks-vision`, renderer JS) — palm/fist do `GestureRecognizer` built-in; pinch via distância polegar↔indicador
+- ✅ Gestos: pinch, palm, fist (referência ADA V2) — PINCH=toggle voz, FIST=barge-in, PALM=esconde overlay
+- ✅ Gestos viram eventos no Intent Router N1 (frontend emite o gesto cru via `gesture:detected`; backend N1 decide a ação)
+- ✅ **Casca de UI: Electron + React** (decidido §16) — o CLI continua existindo como modo alternativo
+- ✅ Voz no overlay via Web Audio (mic 16k / playback 24k), espelhando o `VoiceController` do CLI
+- 🟡 Herda o follow-up da Fase 1: latência do primeiro chunk (~5s vs alvo 500ms §9)
 
 ### Fase 3 — Web Agent (2-3 semanas)
 

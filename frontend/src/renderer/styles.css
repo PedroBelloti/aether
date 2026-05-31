@@ -51,6 +51,22 @@ body {
   pointer-events: none;
 }
 
+/* Estados reativos de voz: a borda muda de cor e o pulse acelera. */
+.overlay--recording {
+  border-color: #ff6fbf;
+  animation-duration: 1.1s;
+}
+
+.overlay--speaking {
+  border-color: var(--orchid);
+  box-shadow: 0 0 55px rgba(166, 54, 204, 0.6), inset 0 0 36px rgba(106, 37, 151, 0.7);
+}
+
+/* Toque breve a cada gesto reconhecido (App limpa a classe após FLASH_MS). */
+.overlay--flash {
+  animation: flash 0.6s ease-out;
+}
+
 .halo {
   width: 90px;
   height: 90px;
@@ -96,6 +112,13 @@ body {
   gap: 4px;
   /* Fora da área de arrasto da janela. */
   -webkit-app-region: no-drag;
+}
+
+/* Debug oculto por padrão: some visualmente, mas o vídeo segue decodificando
+   frames pro GestureRecognizer (mesma lição do PALM — nada de display:none). */
+.cam-debug--hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .cam-frame {
@@ -154,5 +177,14 @@ body {
   50% {
     transform: scale(1.12);
     opacity: 1;
+  }
+}
+
+@keyframes flash {
+  0% {
+    box-shadow: 0 0 70px rgba(255, 70, 163, 0.95), inset 0 0 40px rgba(166, 54, 204, 0.8);
+  }
+  100% {
+    box-shadow: 0 0 40px rgba(255, 70, 163, 0.4), inset 0 0 30px rgba(106, 37, 151, 0.5);
   }
 }

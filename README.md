@@ -1,8 +1,8 @@
 # Aether
 
-Assistente virtual local com persona feminina pra Fedora KDE Plasma. Texto via CLI (Fase 0) e **voz por conversa contínua via Gemini Live (Fase 1)**.
+Assistente virtual local com persona feminina pra Fedora KDE Plasma. Texto via CLI (Fase 0), **voz por conversa contínua via Gemini Live (Fase 1)** e **overlay cósmico com gestos de mão (Fase 2)**.
 
-> **Status:** Fase 0 + Ambient Awareness (v0.7.0) + **Fase 1 — Voz (Gemini Live)**. Conversa de voz funcionando ponta a ponta: Ctrl+Space (ou `:voice`) abre a conversa, o mic fica aberto e o Gemini Live gerencia os turnos — você fala, ela responde em áudio, e continua sem reapertar nada. Tudo single-engine Gemini.
+> **Status:** Fase 0 + Ambient Awareness (v0.7.0) + **Fase 1 — Voz (Gemini Live)** + **Fase 2 — Câmera + Gestos (overlay Electron)**. Conversa de voz ponta a ponta (Ctrl+Space/`:voice`) e um overlay translúcido sempre-no-topo onde gestos de mão (PINCH liga a voz, FIST interrompe, PALM esconde) controlam a Aether via webcam. Tudo single-engine Gemini.
 
 Documentação:
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — fonte da verdade da arquitetura (17 seções)
@@ -77,6 +77,27 @@ I/O de áudio via **shell-out PipeWire** (`pw-record`/`pw-play`, fallback `parec
 
 **Half-duplex:** enquanto a Aether fala, o mic é silenciado e só reabre após o áudio dela terminar de tocar — evita que a voz dela volte pro mic e gere loop de feedback. (Requer fones; interromper a fala = Ctrl+Space.)
 
+## Overlay Electron + gestos (Fase 2)
+
+Casca de UI alternativa ao CLI: uma janela translúcida, frameless e sempre-no-topo (Electron + React) que roda MediaPipe na webcam pra reconhecer gestos de mão. A voz também roda aqui, via Web Audio.
+
+```bash
+cd frontend && pnpm electron:dev      # overlay em dev (precisa do backend rodando)
+cd frontend && pnpm electron:build    # build de produção (out/)
+```
+
+Pré-requisito: uma **webcam** (`/dev/video0`). O CLI continua existindo como modo alternativo (`pnpm dev`).
+
+Mapa de gestos:
+
+| Gesto | Ação |
+|---|---|
+| 🤏 **PINCH** (polegar + indicador) | Liga/desliga a conversa por voz (= Ctrl+Space do CLI) |
+| ✊ **FIST** (punho) | Interrompe a fala da Aether e cancela o turno no backend (barge-in) |
+| ✋ **PALM** (palma aberta) | Esconde/mostra o overlay (local, sem ida ao backend) |
+
+O halo e a borda reagem ao estado de voz (ouvindo/falando) e dão um flash a cada gesto reconhecido. A miniatura da câmera com landmarks fica **escondida por padrão**; **Ctrl+D** liga/desliga ela pra debug.
+
 ## Arquitetura em uma frase
 
 Backend Python (FastAPI + Socket.IO + SQLite) orquestra Identity + Cognition (Gemini) + Memory + SystemControl + IntentRouter; frontend TypeScript é CLI burro que só faz I/O e renderização.
@@ -114,8 +135,9 @@ CLI TS (readline)  ──Socket.IO──▶  FastAPI + Socket.IO
 - [x] **v0.7.0 — Ambient Awareness** — migration 004; 4 tools novas (`open_terminal_at`, `check_network`, `get_system_status`, `get_weather`); `_handle_network_offline` intercepta `LLMClientTimeout` e responde local; SystemControl lê `/sys/class/power_supply/BAT*`, `/proc/loadavg`, `/proc/meminfo`, socket TCP DNS
 
 - [x] **Fase 1 — Voz (Gemini Live)** — cliente de áudio no CLI (`frontend/src/audio/` via shell-out PipeWire), conversa contínua multi-turno com half-duplex, indicadores visuais, toggle Ctrl+Space/`:voice`. Follow-up: latência do primeiro chunk (~5s vs alvo 500ms) e validação dedicada do tool calling por voz.
+- [x] **Fase 2 — Câmera + Gestos (overlay Electron)** — casca Electron + React translúcida (2.0); MediaPipe (`@mediapipe/tasks-vision`) no renderer reconhece PINCH/FIST/PALM (2.1) e os fia no Intent Router N1 do backend (2.2); voz no renderer via Web Audio (2.3); overlay limpo e reativo a estado + toggle de debug Ctrl+D (2.4). Mapa de gestos na seção acima.
 
-Fase 0 + Ambient Awareness + Fase 1 (voz) fechados. Fases seguintes (câmera/gestos, web agent) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
+Fase 0 + Ambient Awareness + Fase 1 (voz) + Fase 2 (câmera/gestos) fechados. Fases seguintes (web agent, procedures) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
 
 ## Troubleshooting
 
