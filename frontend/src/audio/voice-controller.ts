@@ -74,7 +74,7 @@ export class VoiceController {
     this.setState('listening');
   }
 
-  handleResponseChunk(chunk: Buffer): void {
+  handleResponseChunk(chunk: Uint8Array): void {
     // Resposta da Aether só faz sentido com a conversa ativa.
     if (this.state === 'off') return;
     if (this.state === 'listening') this.setState('speaking');

@@ -72,6 +72,20 @@ body {
   font-size: 12px;
 }
 
+.voice-state {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--pink);
+  text-shadow: 0 0 10px var(--pink);
+}
+
+.voice-error {
+  margin-top: 2px;
+  font-size: 10px;
+  color: #ffb3d1;
+}
+
 /* Widget discreto de debug da câmera (2.1) — canto inferior. */
 .cam-debug {
   position: absolute;

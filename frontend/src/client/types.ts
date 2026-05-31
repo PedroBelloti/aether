@@ -22,7 +22,7 @@ export interface IClientHandlers {
   // Canal de voz (Fase 1). Backend confirmou que o WS Gemini Live abriu.
   onAudioStarted: () => void;
   // Chunk de áudio cru da resposta da Aether (PCM s16le 24 kHz mono).
-  onAudioResponseChunk: (chunk: Buffer) => void;
+  onAudioResponseChunk: (chunk: Uint8Array) => void;
   // Turno de fala da Aether terminou — carrega transcript e latência.
   onAudioResponseEnd: (payload: AudioResponseEnd) => void;
 }
@@ -36,7 +36,7 @@ export interface IClient {
   // O cliente só deve emitir chunks depois do callback `onAudioStarted`.
   startAudio(sampleRate?: number, channels?: number): void;
   // Empurra um bloco de PCM s16le 16 kHz mono cru pro backend (`audio:chunk`).
-  sendAudioChunk(chunk: Buffer): void;
+  sendAudioChunk(chunk: Uint8Array): void;
   // Barge-in: usuário falou por cima da Aether (`audio:interrupt`).
   interruptAudio(): void;
   // Emite um gesto detectado (Fase 2) — o backend roteia no N1 (`gesture:detected`).

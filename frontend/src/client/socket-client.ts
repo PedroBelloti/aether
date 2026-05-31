@@ -68,19 +68,12 @@ export class SocketClient implements IClient {
     socket.on('audio:started', () => this.handlers.onAudioStarted());
 
     socket.on('audio:response_chunk', (data: unknown) => {
-      // Chunk binário cru — não passa por zod (bytes, não JSON). Validação é
-      // estrutural: socket.io-client entrega Buffer no Node.
-      if (Buffer.isBuffer(data)) {
-        this.handlers.onAudioResponseChunk(data);
-        return;
-      }
-      // ArrayBuffer/TypedArray também aparecem dependendo do transporte.
-      if (data instanceof ArrayBuffer) {
-        this.handlers.onAudioResponseChunk(Buffer.from(data));
-        return;
-      }
-      if (ArrayBuffer.isView(data)) {
-        this.handlers.onAudioResponseChunk(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+      // Chunk binário cru — não passa por zod. Normalizamos pra Uint8Array sem
+      // tocar no global `Buffer` (que não existe no renderer Electron). O Buffer
+      // do Node É um Uint8Array, então `instanceof Uint8Array` cobre os dois.
+      const chunk = toUint8Array(data);
+      if (chunk) {
+        this.handlers.onAudioResponseChunk(chunk);
         return;
       }
       this.handlers.onInvalidPayload('audio:response_chunk', 'chunk não-binário');
@@ -135,10 +128,10 @@ export class SocketClient implements IClient {
     this.socket.emit('audio:start', payload);
   }
 
-  sendAudioChunk(chunk: Buffer): void {
+  sendAudioChunk(chunk: Uint8Array): void {
     // Bytes crus — sem envelope JSON, sem zod. socket.io-client serializa
-    // Buffer como binário no protocolo. Silencioso se desconectado: a captura
-    // pode adiantar um chunk durante uma reconexão e não vale derrubar o REPL.
+    // Uint8Array/Buffer como binário. Silencioso se desconectado: a captura
+    // pode adiantar um chunk durante uma reconexão e não vale derrubar nada.
     if (!this.socket?.connected) return;
     this.socket.emit('audio:chunk', chunk);
   }
@@ -226,4 +219,15 @@ export class SocketClient implements IClient {
     }
     handler(parsed.data);
   }
+}
+
+// Normaliza o que o socket.io entrega como binário (Buffer no Node, ArrayBuffer
+// ou TypedArray no browser) num Uint8Array, sem referenciar o global `Buffer`.
+function toUint8Array(data: unknown): Uint8Array | null {
+  if (data instanceof Uint8Array) return data; // cobre Buffer do Node também
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return null;
 }

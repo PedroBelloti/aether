@@ -9,6 +9,10 @@ import { app, BrowserWindow, ipcMain, session } from 'electron';
 // Wayland (KDE Plasma do Belloti): hint pro Ozone usar Wayland nativo — sem
 // isso a transparência e o always-on-top podem cair no XWayland e falhar.
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+// Voz (2.3): sem isso o AudioContext de playback nasce suspenso (autoplay
+// policy) e a fala da Aether não toca — o gesto PINCH não é um "user gesture"
+// do DOM que destravaria o áudio.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // Build CJS (ver electron.vite.config.ts): __dirname é nativo aqui.
 

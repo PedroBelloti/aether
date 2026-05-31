@@ -193,7 +193,7 @@ export class SpeakerPlayer {
   // Escreve um chunk no player, spawnando-o sob demanda. Backpressure: como a
   // fonte são eventos de socket (não pausáveis), só escrevemos; o buffer de
   // stdin do kernel absorve a folga normal de um turno de fala.
-  write(chunk: Buffer): void {
+  write(chunk: Uint8Array): void {
     const proc = this.proc ?? this.spawnPlayer();
     if (!proc.stdin || proc.stdin.destroyed) return;
     proc.stdin.write(chunk);

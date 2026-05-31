@@ -3,10 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    // 'node' só pra resolver o tipo `Buffer` no SocketClient reusado (caminho de
-    // áudio, dormente no renderer até o 2.3). Em runtime o renderer não tem node
-    // (contextIsolation), mas esse caminho não executa aqui.
-    "types": ["node"]
+    // Renderer é browser puro (contextIsolation): sem tipos node. Os chunks de
+    // áudio são Uint8Array (cross-env), não Buffer.
+    "types": []
   },
   "include": ["src/renderer/**/*.ts", "src/renderer/**/*.tsx"],
   "exclude": ["node_modules", "dist", "out", "src/electron"]
