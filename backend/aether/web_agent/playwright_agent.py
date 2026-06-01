@@ -167,6 +167,7 @@ class PlaywrightWebAgent:
             page = self._page
             try:
                 filled: list[str] = []
+                last: Locator | None = None
                 for key, value in fields.items():
                     located = await self._locate_input(page, key)
                     if located is None:
@@ -178,8 +179,9 @@ class PlaywrightWebAgent:
                         )
                     await located.fill(value)
                     filled.append(key)
-                if submit:
-                    await self._submit(page)
+                    last = located
+                if submit and last is not None:
+                    await self._submit(last)
                     await page.wait_for_load_state("domcontentloaded")
                 action = "preenchi e enviei" if submit else "preenchi"
                 return WebActionResult(
@@ -255,15 +257,28 @@ class PlaywrightWebAgent:
                 continue
         return None
 
-    async def _submit(self, page: Page) -> None:
-        """Clica num botão de submit; se não houver, pressiona Enter."""
-        submit_btn = page.locator(
-            'button[type="submit"], input[type="submit"], button'
-        )
-        if await submit_btn.count() > 0:
-            await submit_btn.first.click()
-        else:
-            await page.keyboard.press("Enter")
+    async def _submit(self, field: Locator) -> None:
+        """Envia o form que CONTÉM o campo preenchido (escopo seguro), ou Enter.
+
+        Evita clicar num `<button>` aleatório da página (fatal em SPAs como o
+        YouTube): procura o form ancestral do campo e clica o submit DELE, ou o
+        submete programaticamente. Sem form (barra de busca solta em SPA),
+        pressiona Enter no próprio campo.
+        """
+        form = field.locator("xpath=ancestor::form[1]")
+        if await form.count() > 0:
+            # `button:not([type="button"])` cobre <button> sem type (default submit).
+            btn = form.locator(
+                'button[type="submit"], input[type="submit"], button:not([type="button"])'
+            )
+            if await btn.count() > 0:
+                await btn.first.click()
+            else:
+                await form.first.evaluate(
+                    "f => (f.requestSubmit ? f.requestSubmit() : f.submit())"
+                )
+            return
+        await field.press("Enter")
 
 
 def _fail(prefix: str, exc: PlaywrightError) -> WebActionResult:

@@ -37,6 +37,8 @@ export function useAether(): AetherBridge {
       onAudioStarted: () => controllerRef.current?.handleAudioStarted(),
       onAudioResponseChunk: (chunk) => controllerRef.current?.handleResponseChunk(chunk),
       onAudioResponseEnd: () => controllerRef.current?.handleResponseEnd(),
+      // O overlay não dispara tarefas web (tools só no canal texto/CLI) — nega.
+      onConfirmRequest: () => Promise.resolve(false),
     };
 
     const client = new SocketClient(BACKEND, handlers);

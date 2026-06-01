@@ -893,6 +893,15 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 | `audio:response_chunk` | Backend → Frontend | bytes (PCM `s16le` 24 kHz mono) |
 | `audio:response_end` | Backend → Frontend | `{}` — turno de fala da Aether terminou |
 
+### Eventos Fase 3 (Web Agent)
+
+Confirmação two-way das ações de escrita do web agent (fill+submit / click). Casadas por `request_id`; o backend bloqueia o turno numa Future até a resposta (ou nega por timeout, 120s). Campos snake_case (espelham os pydantic `WebConfirmRequest`/`WebConfirmResponse`).
+
+| Evento | Direção | Payload |
+|---|---|---|
+| `web:confirm_request` | Backend → Frontend | `{request_id, description}` — Aether quer fazer uma ação de escrita; mostra `description` e pede OK |
+| `web:confirm_response` | Frontend → Backend | `{request_id, approved}` — decisão do usuário (`approved=false` aborta a ação) |
+
 ### Reconexão
 
 Socket.IO trata reconexão automaticamente. Backend deve manter sessão por session_id pra reconexões não perderem contexto.

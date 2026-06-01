@@ -19,6 +19,8 @@ import type {
   SystemQueryResultSchema,
   SystemQuerySchema,
   UserMessageSchema,
+  WebConfirmRequestSchema,
+  WebConfirmResponseSchema,
 } from 'shared/schemas';
 
 export type Register = z.infer<typeof RegisterSchema>;
@@ -40,6 +42,8 @@ export type VoiceState = 'idle' | 'recording' | 'speaking';
 
 export type Gesture = z.infer<typeof GestureSchema>;
 export type GestureDetected = z.infer<typeof GestureDetectedSchema>;
+export type WebConfirmRequest = z.infer<typeof WebConfirmRequestSchema>;
+export type WebConfirmResponse = z.infer<typeof WebConfirmResponseSchema>;
 export type FactItem = z.infer<typeof FactItemSchema>;
 export type RecallItem = z.infer<typeof RecallItemSchema>;
 export type MetricItem = z.infer<typeof MetricItemSchema>;

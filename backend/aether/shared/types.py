@@ -121,6 +121,17 @@ class GestureDetected(_FrozenModel):
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
+class WebConfirmResponse(_FrozenModel):
+    """Resposta do usuário a um pedido de confirmação (evento `web:confirm_response`).
+
+    Fase 3: o frontend devolve se autoriza a ação de escrita (fill+submit/click)
+    proposta pela Aether, casada por `request_id`.
+    """
+
+    request_id: str = Field(min_length=1)
+    approved: bool
+
+
 # --------------------------------------------------------------------------
 # Payloads Backend → Frontend
 # --------------------------------------------------------------------------
@@ -152,6 +163,15 @@ class SystemError(_FrozenModel):
 
     code: str
     message: str
+
+
+class WebConfirmRequest(_FrozenModel):
+    """Pedido de confirmação de uma ação de escrita no web agent (evento
+    `web:confirm_request`). Fase 3 — o frontend mostra `description` e responde
+    com `web:confirm_response` casado por `request_id`."""
+
+    request_id: str
+    description: str
 
 
 class SystemQueryResult(_FrozenModel):

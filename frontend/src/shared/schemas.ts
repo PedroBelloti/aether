@@ -72,6 +72,18 @@ export const GestureDetectedSchema = z.object({
   confidence: z.number().min(0).max(1).default(1),
 });
 
+// Fase 3 — confirmação de ação de escrita do web agent. `web:confirm_request`
+// chega do backend (BE→FE); `web:confirm_response` volta com a decisão (FE→BE).
+export const WebConfirmRequestSchema = z.object({
+  request_id: z.string(),
+  description: z.string(),
+});
+
+export const WebConfirmResponseSchema = z.object({
+  request_id: z.string().min(1),
+  approved: z.boolean(),
+});
+
 export const SystemQueryResultSchema = z.object({
   type: z.string(),
   data: z.array(z.record(z.string(), z.unknown())),

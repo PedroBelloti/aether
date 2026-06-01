@@ -23,8 +23,9 @@ async function main(): Promise<void> {
 
   const formatter = new ConsoleFormatter();
 
-  // Atribuído após o client existir (callbacks só disparam depois da conexão).
+  // Atribuídos após existirem (callbacks só disparam depois da conexão / no turno).
   let controller: VoiceController | null = null;
+  let repl: Repl | null = null;
 
   const handlers: IClientHandlers = {
     onConnected: () => formatter.displaySystem(`conectado em ${env.BACKEND_HOST}:${env.BACKEND_PORT}`),
@@ -40,6 +41,10 @@ async function main(): Promise<void> {
       controller?.handleResponseEnd();
       formatter.showTranscript(payload);
     },
+    // Confirmação de escrita do web agent (Fase 3): mostra a ação e pergunta s/N
+    // na REPL. Sem REPL ainda (turno não roda antes do prompt), nega por segurança.
+    onConfirmRequest: (payload) =>
+      repl ? repl.askConfirm(`Aether quer ${payload.description}. Autorizar?`) : Promise.resolve(false),
   };
 
   const client = new SocketClient(
@@ -73,7 +78,7 @@ async function main(): Promise<void> {
     );
   }
 
-  const repl = new Repl(
+  repl = new Repl(
     client,
     formatter,
     // exactOptionalPropertyTypes: omite a chave em vez de passar undefined.

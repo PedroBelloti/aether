@@ -7,6 +7,8 @@ Slice 5: system:query estende pra metrics + audit_recent (lê da Telemetry).
 
 from __future__ import annotations
 
+import asyncio
+import uuid
 from typing import Any
 
 import socketio
@@ -25,6 +27,8 @@ from aether.shared.types import (
     SystemQuery,
     SystemQueryResult,
     UserMessage,
+    WebConfirmRequest,
+    WebConfirmResponse,
 )
 from aether.telemetry import AuditLogger, MetricsLogger, get_logger
 
@@ -38,6 +42,10 @@ _RECALL_MAX_LIMIT = 50
 _AUDIT_DEFAULT_LIMIT = 10
 _AUDIT_MAX_LIMIT = 100
 
+# Confirmação de ação de escrita do web agent (Fase 3): quanto esperamos a
+# resposta do usuário antes de negar por timeout. Generoso — ele pode estar lendo.
+_WEB_CONFIRM_TIMEOUT_S = 120.0
+
 
 def register_handlers(
     sio: socketio.AsyncServer,
@@ -50,6 +58,11 @@ def register_handlers(
 
     `orchestrator` cuida do turno conversacional; `memory`/`metrics_logger`/
     `audit_logger` são injetados pra leitura sem turno via `system:query`."""
+
+    # Confirmações de escrita do web agent (Fase 3) pendentes, por request_id.
+    # O turno aguarda a Future; `web:confirm_response` a resolve. Vive no escopo
+    # do register_handlers — compartilhado entre o emit (no turno) e o handler.
+    pending_confirms: dict[str, asyncio.Future[bool]] = {}
 
     async def _emit(event_name: str, payload: dict[str, object], to: str) -> None:
         """Emit defensivo: cliente pode ter desconectado no meio do turno.
@@ -106,10 +119,35 @@ def register_handlers(
                 to=sid,
             )
 
+        async def on_confirm(description: str) -> bool:
+            """Pede OK ao usuário pra uma ação de escrita do web agent e espera.
+
+            Emite `web:confirm_request` e bloqueia o turno numa Future até o
+            `web:confirm_response` casar o `request_id` — ou negar por timeout."""
+            request_id = uuid.uuid4().hex
+            loop = asyncio.get_running_loop()
+            fut: asyncio.Future[bool] = loop.create_future()
+            pending_confirms[request_id] = fut
+            await _emit(
+                "web:confirm_request",
+                WebConfirmRequest(request_id=request_id, description=description).to_wire(),
+                to=sid,
+            )
+            try:
+                return await asyncio.wait_for(fut, timeout=_WEB_CONFIRM_TIMEOUT_S)
+            except TimeoutError:
+                logger.info("web_confirm_timeout", sid=sid, request_id=request_id)
+                return False
+            finally:
+                pending_confirms.pop(request_id, None)
+
         session_id = msg.session_id or f"{_DEFAULT_SESSION_PREFIX}{sid}"
         try:
             response = await orchestrator.handle_user_message(
-                msg.text, session_id, on_status_change=on_status_change
+                msg.text,
+                session_id,
+                on_status_change=on_status_change,
+                on_confirm=on_confirm,
             )
         except AetherError as exc:
             logger.error("orchestrator_error", sid=sid, code=exc.code, error=str(exc))
@@ -211,6 +249,20 @@ def register_handlers(
             await orchestrator.handle_gesture(session_id, payload)
         except Exception as exc:
             logger.debug("gesture_handler_failed", sid=sid, error=str(exc))
+
+    @sio.on("web:confirm_response")
+    async def on_web_confirm_response(sid: str, data: Any) -> None:
+        try:
+            payload = WebConfirmResponse.model_validate(data)
+        except ValidationError as exc:
+            logger.warning("invalid_web_confirm_response", sid=sid, errors=exc.errors())
+            return
+        fut = pending_confirms.get(payload.request_id)
+        if fut is not None and not fut.done():
+            fut.set_result(payload.approved)
+        else:
+            # Resposta tardia (timeout já negou) ou request_id desconhecido.
+            logger.debug("web_confirm_response_stale", sid=sid, request_id=payload.request_id)
 
     @sio.on("system:query")
     async def on_system_query(sid: str, data: Any) -> None:

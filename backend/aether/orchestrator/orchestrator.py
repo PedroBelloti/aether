@@ -112,6 +112,7 @@ class Orchestrator:
         text: str,
         session_id: str,
         on_status_change: Callable[[str], Awaitable[None]] | None = None,
+        on_confirm: Callable[[str], Awaitable[bool]] | None = None,
     ) -> AetherResponse:
         started_at_ms = _now_ms()
         session = self._sessions.get_or_create(session_id)
@@ -144,6 +145,7 @@ class Orchestrator:
                 register=register,
                 started_at_ms=started_at_ms,
                 on_status_change=on_status_change,
+                on_confirm=on_confirm,
             )
         finally:
             session.clear_active_turn()
@@ -242,6 +244,7 @@ class Orchestrator:
         register: Register,
         started_at_ms: int,
         on_status_change: Callable[[str], Awaitable[None]] | None,
+        on_confirm: Callable[[str], Awaitable[bool]] | None = None,
     ) -> AetherResponse:
         await self._metrics_logger.increment("intent.escalated")
         await self._metrics_logger.increment("intent.main_llm_calls")
@@ -266,6 +269,7 @@ class Orchestrator:
             cognitive_engine=self._engine_name,
             tomtom_api_key=self._tomtom_api_key,
             web_agent=self._web_agent,
+            confirm=on_confirm,
         )
         # Canal texto enxerga as web tools (Fase 3) quando o agent está ligado.
         available_tools = _list_tools(tools, include_web=self._web_agent is not None)
