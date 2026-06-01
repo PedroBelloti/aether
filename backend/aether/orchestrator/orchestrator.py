@@ -541,10 +541,15 @@ class Orchestrator:
         # Voz começa em registro casual por default — Belloti pode mudar depois;
         # detecção via transcript_in fica pro Sub-slice 1.4.
         register: Register = "casual"
+        web_enabled = self._web_agent is not None
         facts = await self._memory.get_facts()
         runtime_context = _build_runtime_context()
         system_prompt = self._identity.build_system_prompt(
-            register, facts=facts, runtime_context=runtime_context
+            register,
+            facts=facts,
+            runtime_context=runtime_context,
+            web_agent_enabled=web_enabled,
+            voice_confirm=web_enabled,
         )
 
         tools_instance = AetherTools(
@@ -554,8 +559,11 @@ class Orchestrator:
             on_status_change=None,  # canal voz não usa status visual hoje
             cognitive_engine=self._engine_name,
             tomtom_api_key=self._tomtom_api_key,
+            web_agent=self._web_agent,
+            # Sem `confirm` (teclado) na voz: a confirmação de escrita é falada,
+            # mediada pelo modelo via param `confirmed` (ver web_agent_voice_confirm).
         )
-        tools_list = _list_tools(tools_instance)
+        tools_list = _list_tools(tools_instance, include_web=web_enabled)
         tools_by_name: dict[str, Callable[..., Awaitable[Any]]] = {
             fn.__name__: fn for fn in tools_list
         }

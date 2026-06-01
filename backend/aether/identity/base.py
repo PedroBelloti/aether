@@ -24,6 +24,7 @@ class IIdentity(Protocol):
         runtime_context: dict[str, str] | None = None,
         *,
         web_agent_enabled: bool = False,
+        voice_confirm: bool = False,
     ) -> str: ...
 
     def format_action_confirmation(self, summary: str, register: Register) -> str: ...
