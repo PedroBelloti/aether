@@ -17,6 +17,12 @@ const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 
+// Estabilidade: um gesto só dispara depois de se manter o MESMO por esta janela.
+// Filtra o ruído frame-a-frame do MediaPipe (leituras passageiras enquanto a mão
+// se move) e dá uma cadência deliberada — "segura o gesto pra valer". Ajuste pra
+// gosto: menor = mais responsivo/sensível, maior = mais preciso/lento.
+const GESTURE_HOLD_MS = 350;
+
 export type RecognizerStatus = 'loading' | 'ready' | 'error';
 
 export interface GestureRecognizerState {
@@ -35,6 +41,10 @@ export function useGestureRecognizer(
   const [error, setError] = useState<string | null>(null);
   // Última leitura emitida — evita re-render a cada frame (só na transição).
   const lastGesture = useRef<string | null>(null);
+  // Gate de estabilidade: candidato atual + desde quando ele aparece sem mudar.
+  // Só vira emissão quando se mantém por GESTURE_HOLD_MS.
+  const candidate = useRef<string | null>(null);
+  const candidateSince = useRef<number>(0);
   // Ref pro callback: mantém o loop estável sem re-rodar o effect a cada render.
   const onGestureRef = useRef(onGesture);
   onGestureRef.current = onGesture;
@@ -92,7 +102,16 @@ export function useGestureRecognizer(
 
             const next = classifyGesture(result);
             const key = next?.gesture ?? null;
-            if (key !== lastGesture.current) {
+            const now = performance.now();
+            // Reinicia o relógio do candidato sempre que a classificação muda —
+            // flicker (fist→palm→fist) nunca acumula tempo suficiente.
+            if (key !== candidate.current) {
+              candidate.current = key;
+              candidateSince.current = now;
+            }
+            // Só emite quando o candidato difere do último emitido E se manteve
+            // estável pela janela de hold. Dá a cadência e mata as leituras espúrias.
+            if (key !== lastGesture.current && now - candidateSince.current >= GESTURE_HOLD_MS) {
               lastGesture.current = key;
               setReading(next);
               onGestureRef.current?.(next);
