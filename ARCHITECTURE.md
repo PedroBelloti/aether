@@ -1017,9 +1017,9 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 - ✅ Voz no overlay via Web Audio (mic 16k / playback 24k), espelhando o `VoiceController` do CLI
 - 🟡 Herda o follow-up da Fase 1: latência do primeiro chunk (~5s vs alvo 500ms §9)
 
-### Fase 3 — Web Agent (2-3 semanas)
+### Fase 3 — Web Agent (FECHADA — tag `v3.0.0-phase3`)
 
-> **Status (2026-05-31):** discovery validado (`scripts/web_agent_poc.py`) + **stack decidido**. PoC provou Playwright funcionando ponta a ponta na máquina do Belloti (Fedora 43 KDE / Wayland): subir Chromium headed, navegar, extrair e preencher+enviar form, tudo verde, latências sub-segundo. Próximo: implementação da Fase 3 propriamente.
+> **Status (2026-05-31):** Fase 3 **fechada**. Módulo `web_agent/` (3.0), 4 tools semânticas via tool calling no canal texto (3.1) e confirmação obrigatória nas ações de escrita (3.2), tudo validado E2E. Browser Chromium headed anônimo, atrás de `run_web_agent`. Discovery em `scripts/web_agent_poc.py`.
 
 **Decisões da Fase 3 (discovery 2026-05-31):**
 

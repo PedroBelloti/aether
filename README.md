@@ -98,6 +98,26 @@ Mapa de gestos:
 
 O halo e a borda reagem ao estado de voz (ouvindo/falando) e dão um flash a cada gesto reconhecido. A miniatura da câmera com landmarks fica **escondida por padrão**; **Ctrl+D** liga/desliga ela pra debug.
 
+## Web Agent (Fase 3)
+
+A Aether pode **navegar, ler, preencher e clicar** em páginas — num browser próprio (Chromium via Playwright) que ela controla, separado do teu navegador padrão. Desligado por default; ligue no `.env`:
+
+```bash
+RUN_WEB_AGENT=true
+```
+
+(O `install.sh` já baixa o Chromium do Playwright. Browser **headed** — você acompanha — e **anônimo**, sem teus logins.)
+
+Aí é só pedir em linguagem natural (canal texto/CLI):
+
+- `entra no example.com e me diz o título` → ela navega no browser dela e **lê** a página
+- `vai no youtube e pesquisa por "lofi hip hop"` → busca e te resume os resultados
+- `resume essa página: <url>` → abre e sintetiza
+
+Quatro tools semânticas dirigem o browser: `web_navigate`, `web_extract` (read-only, livres) e `web_fill`/`web_click` (**escrita — pedem tua confirmação `[s/N]` antes de enviar/clicar**). `:audit recent` registra cada ação.
+
+Distinção importante: `open_url` (Fase 0) só abre um site no teu navegador **padrão** pra você ver; as web tools abrem no browser **que a Aether lê e opera**. Ela escolhe a tool certa pelo que você pede (ler/resumir → web agent; só abrir → open_url).
+
 ## Arquitetura em uma frase
 
 Backend Python (FastAPI + Socket.IO + SQLite) orquestra Identity + Cognition (Gemini) + Memory + SystemControl + IntentRouter; frontend TypeScript é CLI burro que só faz I/O e renderização.
@@ -136,8 +156,9 @@ CLI TS (readline)  ──Socket.IO──▶  FastAPI + Socket.IO
 
 - [x] **Fase 1 — Voz (Gemini Live)** — cliente de áudio no CLI (`frontend/src/audio/` via shell-out PipeWire), conversa contínua multi-turno com half-duplex, indicadores visuais, toggle Ctrl+Space/`:voice`. Follow-up: latência do primeiro chunk (~5s vs alvo 500ms) e validação dedicada do tool calling por voz.
 - [x] **Fase 2 — Câmera + Gestos (overlay Electron)** — casca Electron + React translúcida (2.0); MediaPipe (`@mediapipe/tasks-vision`) no renderer reconhece PINCH/FIST/PALM (2.1) e os fia no Intent Router N1 do backend (2.2); voz no renderer via Web Audio (2.3); overlay limpo e reativo a estado + toggle de debug Ctrl+D (2.4). Mapa de gestos na seção acima.
+- [x] **Fase 3 — Web Agent (Playwright)** — módulo `web_agent/` no backend (3.0); 4 tools semânticas `web_navigate`/`web_extract`/`web_fill`/`web_click` via tool calling, canal texto (3.1); confirmação obrigatória nas ações de escrita via round-trip Socket.IO (3.2). Browser headed anônimo, atrás de `RUN_WEB_AGENT`. Seção "Web Agent" acima.
 
-Fase 0 + Ambient Awareness + Fase 1 (voz) + Fase 2 (câmera/gestos) fechados. Fases seguintes (web agent, procedures) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
+Fase 0 + Ambient Awareness + Fase 1 (voz) + Fase 2 (câmera/gestos) + Fase 3 (web agent) fechados. Fases seguintes (procedures, smart home) em [ARCHITECTURE seção 14](./ARCHITECTURE.md).
 
 ## Troubleshooting
 
