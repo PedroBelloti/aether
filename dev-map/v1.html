@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Aether · Mapa de Desenvolvimento · v1</title>
+<style>
+  /* ============================================================
+     Aether Dev Map — v1
+     HTML/CSS puro. Sem JS, sem dependências externas.
+     Estética: poeira estelar, nebula, vidro fosco.
+     ============================================================ */
+
+  :root {
+    --bg-0: #04030d;
+    --bg-1: #07061a;
+    --bg-2: #0c0a26;
+    --ink: #e6e6ff;
+    --ink-soft: #b5b5d9;
+    --ink-mute: #6c6c95;
+    --nebula-violet: #7c3aed;
+    --nebula-magenta: #c026d3;
+    --nebula-cyan: #22d3ee;
+    --nebula-rose: #f472b6;
+    --nebula-amber: #fbbf24;
+    --line: rgba(167, 139, 250, 0.18);
+    --line-soft: rgba(167, 139, 250, 0.08);
+    --card: rgba(16, 12, 38, 0.55);
+    --card-strong: rgba(20, 16, 50, 0.72);
+    --glow-violet: 0 0 20px rgba(124, 58, 237, 0.35);
+    --glow-cyan: 0 0 18px rgba(34, 211, 238, 0.32);
+    --radius: 14px;
+    --maxw: 1180px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-0);
+    color: var(--ink);
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: 0.01em;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ===== Fundo cósmico ===== */
+  .cosmos {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse 60% 50% at 15% 8%, rgba(124, 58, 237, 0.32), transparent 70%),
+      radial-gradient(ellipse 55% 45% at 88% 18%, rgba(192, 38, 211, 0.22), transparent 70%),
+      radial-gradient(ellipse 70% 50% at 50% 95%, rgba(34, 211, 238, 0.18), transparent 75%),
+      radial-gradient(ellipse 40% 30% at 80% 70%, rgba(244, 114, 182, 0.16), transparent 70%),
+      linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 55%, var(--bg-0) 100%);
+  }
+  .stars, .stars::before, .stars::after {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .stars {
+    background-image:
+      radial-gradient(1px 1px at 7% 12%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 14% 78%, #cdd1ff, transparent 60%),
+      radial-gradient(1px 1px at 22% 33%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 31% 8%, #b5b5ff, transparent 60%),
+      radial-gradient(1px 1px at 41% 62%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 49% 25%, #d6b8ff, transparent 60%),
+      radial-gradient(1px 1px at 57% 80%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 66% 18%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 74% 55%, #ffd6ec, transparent 60%),
+      radial-gradient(1px 1px at 82% 33%, #fff, transparent 60%),
+      radial-gradient(1px 1px at 91% 71%, #b8e8ff, transparent 60%),
+      radial-gradient(1px 1px at 96% 22%, #fff, transparent 60%);
+    background-repeat: repeat;
+    background-size: 100vw 100vh;
+    opacity: 0.85;
+    animation: drift 120s linear infinite;
+  }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(-120px, -60px, 0); }
+  }
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.04;
+    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.55) 1px, transparent 0);
+    background-size: 3px 3px;
+  }
+
+  /* ===== Layout ===== */
+  .shell { max-width: var(--maxw); margin: 0 auto; padding: 0 32px 120px; }
+
+  /* ===== Hero ===== */
+  header.hero {
+    padding: 96px 32px 56px;
+    max-width: var(--maxw);
+    margin: 0 auto;
+    text-align: left;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', ui-monospace, 'Fira Code', monospace;
+    font-size: 12px;
+    letter-spacing: 0.4em;
+    color: var(--nebula-cyan);
+    text-transform: uppercase;
+    text-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
+  }
+  h1.title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: clamp(48px, 7vw, 96px);
+    font-weight: 500;
+    line-height: 1.02;
+    margin: 18px 0 8px;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #fff 0%, #d6c4ff 35%, #67e8f9 75%, #f472b6 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 40px rgba(124, 58, 237, 0.15);
+  }
+  .subtitle {
+    font-size: 18px;
+    color: var(--ink-soft);
+    max-width: 720px;
+    margin: 0 0 32px;
+  }
+  .meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.08);
+    color: var(--ink-soft);
+  }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nebula-cyan); box-shadow: 0 0 8px var(--nebula-cyan); }
+  .pill.amber .dot { background: var(--nebula-amber); box-shadow: 0 0 8px var(--nebula-amber); }
+  .pill.rose .dot { background: var(--nebula-rose); box-shadow: 0 0 8px var(--nebula-rose); }
+  .pill.violet .dot { background: var(--nebula-violet); box-shadow: 0 0 8px var(--nebula-violet); }
+
+  /* ===== Nav lateral fixa (TOC) ===== */
+  .toc {
+    position: fixed;
+    top: 32px;
+    right: 24px;
+    z-index: 10;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(8, 6, 24, 0.78);
+    backdrop-filter: blur(10px);
+    max-width: 200px;
+  }
+  .toc-label { color: var(--nebula-cyan); letter-spacing: 0.2em; font-size: 9px; margin-bottom: 8px; }
+  .toc ol { list-style: none; padding: 0; margin: 0; counter-reset: toc; }
+  .toc li { counter-increment: toc; }
+  .toc a {
+    display: block;
+    padding: 3px 0;
+    color: var(--ink-mute);
+    text-decoration: none;
+    border-left: 2px solid transparent;
+    padding-left: 8px;
+    transition: color .2s, border-color .2s;
+  }
+  .toc a:hover { color: var(--ink); border-left-color: var(--nebula-magenta); }
+  .toc a::before { content: counter(toc, decimal-leading-zero) " · "; color: var(--ink-mute); }
+  @media (max-width: 1280px) { .toc { display: none; } }
+
+  /* ===== Sections ===== */
+  section.section {
+    padding: 64px 0 24px;
+    border-top: 1px solid var(--line-soft);
+  }
+  section.section:first-of-type { border-top: none; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .section-num {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--nebula-magenta);
+    letter-spacing: 0.3em;
+    text-shadow: 0 0 10px rgba(192, 38, 211, 0.4);
+  }
+  h2.section-title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 32px;
+    font-weight: 500;
+    margin: 0;
+    letter-spacing: -0.01em;
+    color: #f0f0ff;
+  }
+  .section-lead { color: var(--ink-soft); max-width: 760px; margin: -12px 0 28px; }
+
+  h3 {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-weight: 500;
+    font-size: 18px;
+    margin: 28px 0 8px;
+    color: #e8e0ff;
+  }
+
+  p, li { color: var(--ink-soft); }
+  strong { color: var(--ink); font-weight: 600; }
+  code, .mono {
+    font-family: 'JetBrains Mono', ui-monospace, 'Fira Code', monospace;
+    font-size: 0.88em;
+    color: #d6b8ff;
+    background: rgba(124, 58, 237, 0.1);
+    border: 1px solid var(--line-soft);
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  /* ===== Grid / cards ===== */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 22px 22px 20px;
+    backdrop-filter: blur(8px);
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0;
+    height: 1px; width: 100%;
+    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.6), transparent);
+  }
+  .card h3 { margin-top: 0; }
+  .card .kicker {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--nebula-cyan);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .card .kv {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11.5px;
+    color: var(--ink-mute);
+    line-height: 1.9;
+    border-top: 1px dashed var(--line-soft);
+    padding-top: 12px;
+    margin-top: 16px;
+  }
+  .card .kv b { color: var(--ink); font-weight: 600; }
+  .card ul { padding-left: 18px; margin: 6px 0 0; }
+  .card ul li { margin: 4px 0; }
+
+  /* ===== Neural map ASCII-ish ===== */
+  .neural {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card-strong);
+    padding: 28px 26px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12.5px;
+    line-height: 1.85;
+    color: var(--ink-soft);
+    white-space: pre;
+    box-shadow: var(--glow-violet);
+  }
+  .neural .h { color: var(--nebula-cyan); }
+  .neural .m { color: var(--nebula-magenta); }
+  .neural .v { color: var(--nebula-violet); }
+  .neural .r { color: var(--nebula-rose); }
+  .neural .a { color: var(--nebula-amber); }
+  .neural .mu { color: var(--ink-mute); }
+
+  /* ===== Tabela ===== */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top;
+  }
+  th {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--nebula-cyan);
+    font-weight: 500;
+    border-bottom: 1px solid var(--line);
+  }
+  td.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #d6b8ff; }
+  td .arrow { color: var(--nebula-magenta); }
+
+  /* ===== Can / Cannot ===== */
+  .duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 800px) { .duo { grid-template-columns: 1fr; } }
+  .can, .cant {
+    border-radius: var(--radius);
+    padding: 22px;
+    border: 1px solid var(--line);
+    background: var(--card);
+  }
+  .can { border-left: 2px solid var(--nebula-cyan); box-shadow: var(--glow-cyan); }
+  .cant { border-left: 2px solid var(--nebula-rose); }
+  .can h3 { color: var(--nebula-cyan); }
+  .cant h3 { color: var(--nebula-rose); }
+  .can ul, .cant ul { padding-left: 18px; margin: 8px 0 0; }
+  .can li, .cant li { margin: 6px 0; }
+  .can li::marker { color: var(--nebula-cyan); }
+  .cant li::marker { color: var(--nebula-rose); }
+
+  /* ===== Stack pills ===== */
+  .stack-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 6px 0 14px;
+  }
+  .stack-row .tag {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(124, 58, 237, 0.12);
+    border: 1px solid var(--line);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  .stack-row .tag .v { color: var(--nebula-cyan); margin-left: 6px; }
+
+  /* ===== SQL block ===== */
+  pre.sql {
+    background: rgba(4, 3, 13, 0.7);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 12px;
+    color: #d6b8ff;
+    line-height: 1.7;
+  }
+  pre.sql .kw { color: var(--nebula-cyan); }
+  pre.sql .ty { color: var(--nebula-amber); }
+  pre.sql .cm { color: var(--ink-mute); }
+  pre.sql .id { color: #f0f0ff; }
+
+  /* ===== Footer ===== */
+  footer {
+    margin-top: 80px;
+    padding: 40px 0;
+    border-top: 1px solid var(--line-soft);
+    text-align: center;
+    color: var(--ink-mute);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+  }
+
+  /* ===== Metric counters ===== */
+  .counters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin: 8px 0 24px;
+  }
+  .counter {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 16px;
+    background: var(--card);
+    text-align: center;
+  }
+  .counter .num {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 34px;
+    font-weight: 500;
+    color: #fff;
+    background: linear-gradient(135deg, #fff 0%, #67e8f9 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .counter .lbl {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    color: var(--ink-mute);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* ===== Phase timeline ===== */
+  .phases { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 8px; }
+  .phase {
+    flex: 1 1 160px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    background: var(--card);
+  }
+  .phase.done { border-left: 2px solid var(--nebula-cyan); }
+  .phase.next { border-left: 2px solid var(--nebula-rose); opacity: 0.85; }
+  .phase .ph-tag { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: var(--nebula-magenta); text-transform: uppercase; }
+  .phase h4 { font-family: 'Space Grotesk','Inter',sans-serif; font-weight: 500; margin: 6px 0 4px; color: #f0f0ff; font-size: 15px; }
+  .phase p { font-size: 12.5px; margin: 0; color: var(--ink-mute); }
+  .phase .chk { color: var(--nebula-cyan); }
+</style>
+</head>
+<body>
+
+<div class="cosmos"></div>
+<div class="stars"></div>
+<div class="grain"></div>
+
+<nav class="toc" aria-label="Sumário">
+  <div class="toc-label">MAPA</div>
+  <ol>
+    <li><a href="#vg">Visão Geral</a></li>
+    <li><a href="#fs">Fases</a></li>
+    <li><a href="#mn">Mapa Neural</a></li>
+    <li><a href="#ac">Arquitetura</a></li>
+    <li><a href="#md">Módulos</a></li>
+    <li><a href="#tl">Tools do Gemini</a></li>
+    <li><a href="#ir">Intent Router</a></li>
+    <li><a href="#ps">Persistência</a></li>
+    <li><a href="#pr">Protocolo Socket.IO</a></li>
+    <li><a href="#st">Stack</a></li>
+    <li><a href="#cp">Capacidades</a></li>
+    <li><a href="#mt">Métricas</a></li>
+    <li><a href="#ex">Pontos de Extensão</a></li>
+    <li><a href="#gl">Glossário</a></li>
+  </ol>
+</nav>
+
+<header class="hero">
+  <div class="eyebrow">AETHER · DEV MAP · v1</div>
+  <h1 class="title">Mapa de Desenvolvimento</h1>
+  <p class="subtitle">
+    Snapshot técnico da Aether em <strong>v3.1.0</strong> — Fases 0 a 3 fechadas. Já não é só texto:
+    fala (Gemini Live), enxerga gestos (overlay Electron) e navega a web (Playwright), nos dois canais.
+    Cada versão deste mapa congela o que ela pode, o que não pode, como pensa e como está cabeada.
+  </p>
+  <div class="meta-strip">
+    <span class="pill"><span class="dot"></span>Versão do mapa <b>&nbsp;v1</b></span>
+    <span class="pill violet"><span class="dot"></span>Tag de código <b>&nbsp;v3.1.0</b></span>
+    <span class="pill amber"><span class="dot"></span>Fases <b>&nbsp;0·1·2·3 — fechadas</b></span>
+    <span class="pill rose"><span class="dot"></span>Próxima <b>&nbsp;Fase 4 — Procedures</b></span>
+    <span class="pill"><span class="dot"></span>Data <b>&nbsp;2026-05-31</b></span>
+    <span class="pill"><span class="dot"></span>Branch <b>&nbsp;main</b></span>
+  </div>
+</header>
+
+<div class="shell">
+
+<!-- ===================== 01. VISÃO GERAL ===================== -->
+<section class="section" id="vg">
+  <div class="section-head">
+    <span class="section-num">01</span>
+    <h2 class="section-title">Visão Geral</h2>
+  </div>
+  <p class="section-lead">
+    Aether é um assistente virtual local, single-engine, com persona feminina, rodando em Fedora KDE Plasma.
+    Motor cognitivo único: família <strong>Gemini</strong> — <code>gemini-2.5-flash</code> no texto,
+    <code>gemini-3.1-flash-live-preview</code> na voz (áudio↔áudio). Backend Python assíncrono orquestra tudo;
+    o cliente é burro (CLI ou overlay Electron).
+  </p>
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">Identidade</div>
+      <h3>Aether</h3>
+      <p>Mulher jovem, carismática. Dois registros tonais (<code>technical</code>, <code>casual</code>), persona
+      única e constante entre canais — só muda o canal (texto/voz), nunca a pessoa. Prompts em markdown.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Motor</div>
+      <h3>Gemini single-engine</h3>
+      <p>Texto: <code>gemini-2.5-flash</code> (tool use). Voz: <code>gemini-3.1-flash-live-preview</code>
+      (full-duplex). Classificador N3: <code>gemini-2.5-flash-lite</code>. Mesma família ponta a ponta.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Topologia</div>
+      <h3>Cliente burro · backend forte</h3>
+      <p>Dois frontends TS: CLI (readline) e overlay Electron+React (translúcido, gestos via MediaPipe).
+      Ambos só fazem IO + display. Toda lógica no backend. Socket.IO sobre WebSocket. SQLite local.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Bundle atual</div>
+      <h3>v3.1.0 — multimodal</h3>
+      <p>Web agent (Playwright) nos canais texto e voz, com confirmação de escrita (digitada no texto,
+      falada na voz). Gestos de mão (PINCH/FIST/PALM) com gate de estabilidade. Voz contínua via Gemini Live.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 02. FASES ===================== -->
+<section class="section" id="fs">
+  <div class="section-head">
+    <span class="section-num">02</span>
+    <h2 class="section-title">Linha das fases</h2>
+  </div>
+  <p class="section-lead">
+    Cada fase foi entregue por slices verticais com validação E2E e fechada com tag Git. Onde estamos:
+  </p>
+  <div class="phases">
+    <div class="phase done"><div class="ph-tag">Fase 0 · v1.0 texto</div><h4><span class="chk">✓</span> Texto / CLI</h4><p>Persona, memória (SQLite+FTS5), controle de SO, Intent Router 3 níveis, telemetria + Ambient Awareness (v0.7.0).</p></div>
+    <div class="phase done"><div class="ph-tag">Fase 1 · v1.0.0-phase1</div><h4><span class="chk">✓</span> Voz</h4><p>Gemini Live full-duplex, conversa contínua, half-duplex sem AEC, I/O via shell-out PipeWire, tool calling por voz.</p></div>
+    <div class="phase done"><div class="ph-tag">Fase 2 · v2.0.0-phase2</div><h4><span class="chk">✓</span> Câmera + Gestos</h4><p>Overlay Electron+React translúcido, MediaPipe no renderer (PINCH/FIST/PALM → N1), voz via Web Audio, gate de estabilidade.</p></div>
+    <div class="phase done"><div class="ph-tag">Fase 3 · v3.0.0 / v3.1.0</div><h4><span class="chk">✓</span> Web Agent</h4><p>Playwright (Chromium headed anônimo), 4 tools semânticas, confirmação de escrita — texto ([s/N]) e voz (falada).</p></div>
+    <div class="phase next"><div class="ph-tag">Fase 4 · próxima</div><h4>Procedures</h4><p>Macros nomeadas ("modo trabalho faz X, Y, Z") consultadas pelo Intent Router N2.</p></div>
+  </div>
+</section>
+
+<!-- ===================== 03. MAPA NEURAL ===================== -->
+<section class="section" id="mn">
+  <div class="section-head">
+    <span class="section-num">03</span>
+    <h2 class="section-title">Mapa Neural — fluxo cognitivo</h2>
+  </div>
+  <p class="section-lead">
+    Três entradas (texto, voz, gestos) convergem no Orchestrator. O texto passa pelo funil do Intent Router
+    (filtra antes do LLM caro); a voz vai direto pro Gemini Live (que decide tool use internamente); os gestos
+    são um N1 próprio. As mesmas tools servem todos os canais.
+  </p>
+
+<div class="neural">
+<span class="mu">   ┌───────────────┐     ┌───────────────┐     ┌────────────────────┐</span>
+<span class="mu">   │</span> <span class="h">CLI (readline)</span><span class="mu">│     │</span> <span class="h">Electron+React</span><span class="mu">│     │</span> <span class="h">MediaPipe câmera</span> <span class="mu">│</span>
+<span class="mu">   └───────┬───────┘     └───────┬───────┘     └─────────┬──────────┘</span>
+   <span class="mu">user:message</span>        <span class="mu">audio:* / voz</span>          <span class="r">gesture:detected</span>
+           │                     │                       │  <span class="mu">(hold 350ms)</span>
+           ▼                     ▼                       ▼
+   <span class="mu">┌──────────────────────────────────────────────────────────────────┐</span>
+   <span class="mu">│</span>            <span class="m">Server · Socket.IO handlers</span> · pydantic na fronteira       <span class="mu">│</span>
+   <span class="mu">└────────────────────────────────┬─────────────────────────────────┘</span>
+                                    ▼
+   <span class="mu">┌──────────────────────────────────────────────────────────────────┐</span>
+   <span class="mu">│</span>                    <span class="m">Orchestrator</span> · Session · estado                    <span class="mu">│</span>
+   <span class="mu">└──┬──────────────────────┬───────────────────────┬─────────────────┘</span>
+      │ <span class="a">texto</span>                │ <span class="h">voz</span>                   │ <span class="r">gesto (N1)</span>
+      ▼                      ▼                       ▼
+ <span class="v">Intent Router</span>          <span class="h">LiveAudioClient</span>         FIST=barge-in · cancela
+ <span class="r">N1</span>:`,  <span class="a">N2</span>:regex,         WS Gemini Live          PINCH=toggle voz
+ <span class="h">N3</span>:lite-classifier      (full-duplex)           PALM=overlay (local)
+      │                      │
+      │ escala               │ tool_calls
+      ▼                      ▼
+   <span class="h">Cognition (Gemini text)</span> ◀──── mesma lista de tools ────▶ <span class="h">Gemini Live</span>
+      │                                                          │
+      └────────────┬──────────────────────────────┬─────────────┘
+                   ▼                               ▼
+        <span class="v">AetherTools</span> exec:                 <span class="a">SystemControl</span> · <span class="m">Memory</span> · Ambient
+        SO · facts · ambient · <span class="r">WEB AGENT</span>      <span class="r">WebAgent (Playwright)</span>
+        (navigate/extract/fill/click)        navigate→extract→[fill/click]
+                   │  <span class="mu">escrita: confirma ([s/N] texto · falada voz)</span>
+                   ▼
+   <span class="mu">┌──────────────────────────────────────────────────────────────────┐</span>
+   <span class="mu">│</span>  <span class="m">Memory</span> · <span class="r">episodes</span> (text|voice) · <span class="r">facts</span> · <span class="r">FTS5</span> · <span class="r">audit_log</span> · metrics  <span class="mu">│</span>
+   <span class="mu">└──────────────────────────────────────────────────────────────────┘</span>
+                   │
+                   ▼     <span class="h">aether:response</span> (texto)  ·  <span class="h">audio:response_chunk</span> (voz)
+              <span class="h">render</span> no canal de origem
+</div>
+
+  <h3>Como ler</h3>
+  <ul>
+    <li><strong>Texto</strong> passa pelo funil progressivo (N1 frontend → N2 regex → N3 lite → Gemini full). <strong>Voz</strong> pula o funil: o Gemini Live decide internamente se chama tool ou responde falando. <strong>Gestos</strong> têm um N1 próprio no renderer + backend.</li>
+    <li><strong>Tools unificadas</strong>: a mesma lista (<code>_list_tools</code>) serve texto e voz — só as web tools são ligadas por canal (texto sempre; voz quando habilitado). SystemControl/Memory/Ambient são idênticos.</li>
+    <li><strong>Confirmação de escrita</strong> do web agent: no texto é um prompt <code>[s/N]</code> síncrono (round-trip Socket.IO); na voz é falada e mediada pelo modelo (a tool não escreve sem <code>confirmed=true</code>).</li>
+    <li><strong>Auditoria</strong>: toda ação no SO ou na web passa por <code>AuditLogger.record_audit(...)</code> antes de retornar.</li>
+  </ul>
+</section>
+
+<!-- ===================== 04. ARQUITETURA EM CAMADAS ===================== -->
+<section class="section" id="ac">
+  <div class="section-head">
+    <span class="section-num">04</span>
+    <h2 class="section-title">Arquitetura em camadas</h2>
+  </div>
+  <p class="section-lead">
+    Módulos não se falam diretamente — tudo passa pelo Orchestrator. Interfaces são <code>Protocol</code> do <code>typing</code>.
+    Sem singletons globais; dependências injetadas no construtor (<code>main._build_components</code>).
+  </p>
+
+<div class="neural">
+<span class="mu">┌─────────────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">│</span>                          <span class="h">FRONTEND · TypeScript</span>                          <span class="mu">│</span>
+<span class="mu">│</span>  CLI: main.ts · Repl · SocketClient · ConsoleFormatter · pipe-audio       <span class="mu">│</span>
+<span class="mu">│</span>  Overlay: Electron + React · MediaPipe · Web Audio (mic/speaker) · gestos <span class="mu">│</span>
+<span class="mu">└────────────────────────────────────┬────────────────────────────────────┘</span>
+                                       │  Socket.IO (WebSocket) · audio bin · JSON
+                                       ▼
+<span class="mu">┌─────────────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">│</span>     <span class="v">SERVER</span>  ·  socketio.AsyncServer  ·  handlers · build_asgi_app       <span class="mu">│</span>
+<span class="mu">└────────────────────────────────────┬────────────────────────────────────┘</span>
+                                       ▼
+<span class="mu">┌─────────────────────────────────────────────────────────────────────────┐</span>
+<span class="mu">│</span>          <span class="m">ORCHESTRATOR</span>  ·  Session · turno texto · contexto de voz          <span class="mu">│</span>
+<span class="mu">└──┬─────────┬──────────┬───────────┬───────────┬───────────┬──────────────┘</span>
+   │         │          │           │           │           │
+   ▼         ▼          ▼           ▼           ▼           ▼
+<span class="a">IntentR</span>  <span class="r">Identity</span>  <span class="h">Cognition</span>   <span class="v">SystemCtrl</span>  <span class="r">WebAgent</span>    <span class="m">Memory</span>+<span class="m">Telemetry</span>
+N1/N2/N3 Persona   LLMClient   LinuxSys    Playwright  SqliteStore
+cache    prompts/  +<span class="h">LiveAudio</span>  wmctrl/KDE  Chromium    facts·FTS5·audit
+         registers tools.py(20) PipeWire    headed/anon metrics
+</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">Princípios</div>
+      <ul>
+        <li>Cliente burro, backend a única fonte da verdade.</li>
+        <li>Interface explícita por módulo (<code>Protocol</code>): <code>ICognitiveEngine</code>, <code>ILiveAudioEngine</code>, <code>ISystemControl</code>, <code>IWebAgent</code>, <code>IMemory</code>.</li>
+        <li>Async-first em todo IO.</li>
+        <li>Pydantic em fronteiras (backend) ↔ zod (frontend), 1:1.</li>
+        <li>Logs estruturados via <code>structlog</code>, nunca <code>print()</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="kicker">Composição</div>
+      <ul>
+        <li>Tudo montado em <code>main._build_components(settings)</code>.</li>
+        <li><code>LiveAudioClient</code> e <code>PlaywrightWebAgent</code> injetados no Orchestrator (web agent só quando <code>run_web_agent</code>).</li>
+        <li>Lifespan FastAPI conecta SQLite e fecha o browser do web agent no shutdown.</li>
+        <li>Handlers Socket.IO recebem o <code>IOrchestrator</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="kicker">Canais &amp; tools</div>
+      <ul>
+        <li><code>_list_tools(include_web=)</code> é a lista única — texto e voz veem as mesmas funções.</li>
+        <li>Web tools entram só quando habilitadas; no texto sempre, na voz idem.</li>
+        <li>Confirmação de escrita distingue canal por <code>self._confirm is None</code> (None = voz).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 05. MÓDULOS DETALHADOS ===================== -->
+<section class="section" id="md">
+  <div class="section-head">
+    <span class="section-num">05</span>
+    <h2 class="section-title">Módulos · detalhamento</h2>
+  </div>
+  <p class="section-lead">
+    Onde cada coisa vive. Novidades das Fases 1–3 destacadas: Cognition (voz), WebAgent, e o frontend Electron.
+  </p>
+
+  <div class="grid">
+
+    <div class="card">
+      <div class="kicker">backend · entrypoint</div>
+      <h3>main.py</h3>
+      <p>Bootstrap. Lê <code>Settings</code>, valida API key, monta componentes (incl. LiveAudio e WebAgent quando
+      ligado), cria FastAPI com lifespan, monta ASGI Socket.IO, chama <code>uvicorn.run</code>.</p>
+      <div class="kv">
+        <b>função-chave</b> <code>_build_components(settings)</code><br>
+        <b>lifespan</b> conecta SQLite · fecha web agent no shutdown
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · cognition</div>
+      <h3>Cognition</h3>
+      <p><code>LLMClient</code> (Gemini text) + <code>LiveAudioClient</code> (Gemini Live, WS persistente, idle 300s,
+      tool calling manual). <code>tools.py</code> com 20 declarações. PromptBuilder + ResponseParser.</p>
+      <div class="kv">
+        <b>texto</b> <code>gemini-2.5-flash</code><br>
+        <b>voz</b> <code>gemini-3.1-flash-live-preview</code> · PCM 16k in / 24k out
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · web (Fase 3)</div>
+      <h3>WebAgent</h3>
+      <p>Playwright dirige um Chromium <strong>headed anônimo</strong> (sem perfil logado). Lazy, lock serializando
+      ações, idle close. Submit é form-scoped (não clica botão aleatório). Protocol <code>IWebAgent</code>.</p>
+      <div class="kv">
+        <b>diretório</b> aether/web_agent/<br>
+        <b>ações</b> navigate · extract · fill · click<br>
+        <b>flag</b> <code>run_web_agent</code> (default off)
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · cérebro</div>
+      <h3>Orchestrator</h3>
+      <p>Turno de texto (<code>handle_user_message</code> + Intent Router) e contexto de voz
+      (<code>_open_voice_context</code> + consumer do stream Live). Roteia gestos (<code>handle_gesture</code>),
+      persiste episódios, audita.</p>
+      <div class="kv">
+        <b>arquivos</b> orchestrator.py · session.py<br>
+        <b>voz</b> _VoiceContext · _consume_voice_events
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · persona</div>
+      <h3>Identity</h3>
+      <p>Persona monta system prompt por registro. Addenda injetados condicionalmente: web agent (quando ligado)
+      e confirmação falada (só na voz).</p>
+      <div class="kv">
+        <b>prompts</b> system_base · register_* · gemini_text_addendum<br>
+        <b>+Fase 3</b> web_agent_addendum · web_agent_voice_confirm
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · intent</div>
+      <h3>Intent Router</h3>
+      <p>3 níveis no texto. N3 (lite) escala pedidos compostos pro cérebro (ex.: "entra no site E me diz o título" →
+      web agent, não <code>open_url</code>). Na voz o Router não roda — o Gemini Live decide tool use.</p>
+      <div class="kv">
+        <b>diretório</b> aether/intent_router/<br>
+        <b>cache</b> normalized text → MatchResult (LRU)
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · braço</div>
+      <h3>System Control</h3>
+      <p>Linux/KDE: <code>wmctrl</code>, <code>xdg-open</code>, <code>kioclient5</code>, Konsole. Apps, janelas,
+      desktops, URLs, terminal posicionado + leituras de ambiente (rede, bateria, recursos).</p>
+      <div class="kv"><b>desktop</b> KDE Plasma · X11/XWayland</div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">frontend · overlay (Fase 2)</div>
+      <h3>Electron + React</h3>
+      <p>Janela translúcida, frameless, always-on-top (KDE Wayland). MediaPipe no renderer reconhece gestos com
+      <strong>gate de estabilidade (350ms)</strong>; voz via Web Audio (mic 16k / speaker 24k).</p>
+      <div class="kv">
+        <b>renderer/</b> App · gestures/ · voice/ · net/useAether<br>
+        <b>gestos</b> PINCH=voz · FIST=barge-in · PALM=overlay
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">frontend · CLI</div>
+      <h3>CLI TypeScript</h3>
+      <p>Cliente burro original. REPL + SocketClient + ConsoleFormatter. Voz via shell-out PipeWire
+      (<code>pw-record</code>/<code>pw-play</code>). Confirmação de escrita do web agent via prompt <code>[s/N]</code>.</p>
+      <div class="kv"><b>deps</b> chalk · socket.io-client · zod</div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">backend · memória &amp; observabilidade</div>
+      <h3>Memory + Telemetry</h3>
+      <p>SqliteStore (aiosqlite, sem ORM). <code>facts</code>, <code>episodes</code> (text|voice), <code>episodes_fts</code>,
+      <code>audit_log</code>, <code>metrics</code>. AuditLogger registra cada ação (incl. <code>web_*</code>).</p>
+      <div class="kv"><b>migrations</b> 001 · 002 · 003 · 004</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ===================== 06. TOOLS ===================== -->
+<section class="section" id="tl">
+  <div class="section-head">
+    <span class="section-num">06</span>
+    <h2 class="section-title">Tools registradas no Gemini</h2>
+  </div>
+  <p class="section-lead">
+    20 <code>FunctionDeclaration</code> entregues ao modelo (geradas de docstring + type hints). A mesma lista serve
+    texto e voz; as web tools (Fase 3) entram quando <code>run_web_agent</code> está ligado.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Grupo</th><th>Tool</th><th>Efeito</th><th>Trigger típico</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>System</td><td class="mono">open_app(name)</td><td>Lança aplicação</td><td>"abre o spotify"</td></tr>
+      <tr><td>System</td><td class="mono">close_app(name)</td><td>Encerra aplicação</td><td>"fecha o slack"</td></tr>
+      <tr><td>System</td><td class="mono">open_url(url)</td><td>Abre URL no browser <b>padrão</b> (fire-and-forget)</td><td>"abre o youtube pra mim"</td></tr>
+      <tr><td>System</td><td class="mono">open_file(path)</td><td>Abre arquivo/pasta</td><td>"abre o readme"</td></tr>
+      <tr><td>System</td><td class="mono">list/focus/close_window</td><td>Gerência de janelas (wmctrl)</td><td>"foca no zen"</td></tr>
+      <tr><td>System</td><td class="mono">switch_desktop(n)</td><td>Troca virtual desktop</td><td>"vai pra desktop 2"</td></tr>
+      <tr><td>Memory</td><td class="mono">remember_fact / forget_fact</td><td>Grava/remove fact estável</td><td>"lembra que minha cidade é Curitiba"</td></tr>
+      <tr><td>Ambient</td><td class="mono">open_terminal_at(path)</td><td>Konsole posicionado</td><td>"abre terminal no projeto aether"</td></tr>
+      <tr><td>Ambient</td><td class="mono">check_network / get_system_status</td><td>Rede · bateria/mem/load</td><td>"tô online?" · "como tá a máquina?"</td></tr>
+      <tr><td>Ambient</td><td class="mono">get_weather(city)</td><td>Open-Meteo (sem chave)</td><td>"como tá o tempo?"</td></tr>
+      <tr><td>Traffic</td><td class="mono">show_traffic_map / get_traffic_info</td><td>Mapa / texto de trânsito (TomTom)</td><td>"trânsito até o aeroporto?"</td></tr>
+      <tr><td><b>Web</b></td><td class="mono">web_navigate(url)</td><td>Abre página no browser que a Aether <b>controla e lê</b></td><td>"entra no site X e me diz…"</td></tr>
+      <tr><td><b>Web</b></td><td class="mono">web_extract(query)</td><td>Lê o texto da página aberta</td><td>(após navigate)</td></tr>
+      <tr><td><b>Web</b></td><td class="mono">web_fill(fields_json, submit, confirmed)</td><td>Preenche campos; submit <b>pede confirmação</b></td><td>"preenche e envia o form"</td></tr>
+      <tr><td><b>Web</b></td><td class="mono">web_click(description, confirmed)</td><td>Clica link/botão; <b>pede confirmação</b></td><td>"clica em Entrar"</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== 07. INTENT ROUTER ===================== -->
+<section class="section" id="ir">
+  <div class="section-head">
+    <span class="section-num">07</span>
+    <h2 class="section-title">Intent Router · 3 níveis (canal texto)</h2>
+  </div>
+  <p class="section-lead">
+    No texto, o Router resolve o input com filtros baratos antes do LLM principal. Na voz ele não roda — o
+    Gemini Live decide tool use internamente. Gestos têm seu próprio N1.
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">N1 · sem rede</div>
+      <h3>Comandos <code>:</code> &amp; gestos</h3>
+      <p>No CLI: <code>:help</code>, <code>:voice</code>, <code>:facts</code>, <code>:recall</code>, <code>:metrics</code>,
+      <code>:audit recent</code>. No overlay: gestos (FIST=barge-in, PINCH=voz, PALM=overlay) com hold de 350ms.</p>
+      <div class="kv"><b>latência</b> &lt;1ms · <b>tokens</b> 0</div>
+    </div>
+    <div class="card">
+      <div class="kicker">N2 · regex + cache</div>
+      <h3>Pattern matching</h3>
+      <p>6 regras em <code>rules.py</code>, normalizadas, com cache LRU. <code>"abre firefox"</code> →
+      <code>open_app</code> direto, zero tokens. <code>"abre google.com"</code> → <code>open_url</code>.</p>
+      <div class="kv"><b>latência</b> ~1ms · <b>tokens</b> 0</div>
+    </div>
+    <div class="card">
+      <div class="kicker">N3 · classifier</div>
+      <h3>LLMClassifier</h3>
+      <p><code>gemini-2.5-flash-lite</code>, JSON estruturado. <strong>Escala (none)</strong> pedidos compostos —
+      "entra no site <b>E</b> me diz o título" não vira <code>open_url</code>, vai pro cérebro usar o web agent.</p>
+      <div class="kv"><b>threshold</b> 0.7 · <b>fallback</b> Gemini main</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 08. PERSISTÊNCIA ===================== -->
+<section class="section" id="ps">
+  <div class="section-head">
+    <span class="section-num">08</span>
+    <h2 class="section-title">Persistência · SQLite local</h2>
+  </div>
+  <p class="section-lead">
+    Tudo em <code>data/aether.db</code>. 4 migrations. Sem ORM — pydantic na fronteira, SQL direto via aiosqlite.
+    FTS5 pra busca em episódios. Episodes carregam <code>input_modality</code> (text|voice) na mesma linha do tempo.
+  </p>
+
+<pre class="sql">
+<span class="cm">-- 001_initial · episodes (text|voice na mesma tabela)</span>
+<span class="kw">CREATE TABLE</span> <span class="id">episodes</span> (
+  id <span class="ty">TEXT PRIMARY KEY</span>, session_id <span class="ty">TEXT</span>, timestamp <span class="ty">INTEGER</span>,
+  cognitive_engine <span class="ty">TEXT</span>, input_modality <span class="ty">TEXT</span>,   <span class="cm">-- 'text' | 'voice'</span>
+  user_input <span class="ty">TEXT</span>, aether_response <span class="ty">TEXT</span>,
+  intent_type <span class="ty">TEXT</span>, tokens_used <span class="ty">INTEGER</span>, latency_ms <span class="ty">INTEGER</span>
+);
+
+<span class="cm">-- 002_audit · toda ação no SO e na WEB (web_navigate/fill/click…)</span>
+<span class="kw">CREATE TABLE</span> <span class="id">audit_log</span> (
+  id <span class="ty">INTEGER PK</span>, timestamp <span class="ty">INTEGER</span>, action_type <span class="ty">TEXT</span>, target <span class="ty">TEXT</span>,
+  params_json <span class="ty">TEXT</span>, success <span class="ty">INTEGER</span>,
+  triggered_by <span class="ty">TEXT</span>,                 <span class="cm">-- 'intent_router_n2' | 'llm_tool_use' | 'gesture'</span>
+  cognitive_engine_at_time <span class="ty">TEXT</span>, duration_ms <span class="ty">INTEGER</span>
+);
+
+<span class="cm">-- 003_facts_and_fts · facts kv + FTS5 sincronizado por triggers</span>
+<span class="kw">CREATE TABLE</span> <span class="id">facts</span> (key <span class="ty">TEXT PK</span>, value <span class="ty">TEXT</span>, category <span class="ty">TEXT</span>, updated_at <span class="ty">INTEGER</span>);
+<span class="kw">CREATE VIRTUAL TABLE</span> <span class="id">episodes_fts</span> <span class="kw">USING</span> <span class="ty">fts5</span>(user_input, aether_response, content=<span class="id">'episodes'</span>);
+
+<span class="cm">-- 004_metrics · counter/timing genérico (Slice 5)</span>
+<span class="kw">CREATE TABLE</span> <span class="id">metrics</span> (...);
+</pre>
+</section>
+
+<!-- ===================== 09. PROTOCOLO ===================== -->
+<section class="section" id="pr">
+  <div class="section-head">
+    <span class="section-num">09</span>
+    <h2 class="section-title">Protocolo Socket.IO</h2>
+  </div>
+  <p class="section-lead">
+    Payloads validados via pydantic (backend) e zod (frontend). Áudio trafega como bytes crus; o resto é JSON.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th>Evento</th><th>Direção</th><th>Payload</th><th>Fase</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="mono">user:message</td><td>FE <span class="arrow">→</span> BE</td><td class="mono">{ text, session_id? }</td><td>0</td></tr>
+      <tr><td class="mono">system:query</td><td>FE <span class="arrow">→</span> BE</td><td class="mono">{ type, params }</td><td>0</td></tr>
+      <tr><td class="mono">aether:response</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ text, register, … }</td><td>0</td></tr>
+      <tr><td class="mono">aether:status</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ status }</td><td>0</td></tr>
+      <tr><td class="mono">system:error · system:query_result</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ … }</td><td>0</td></tr>
+      <tr><td class="mono">audio:start · audio:started</td><td>FE ↔ BE</td><td class="mono">{ sample_rate, channels } · {}</td><td>1</td></tr>
+      <tr><td class="mono">audio:chunk · audio:response_chunk</td><td>FE ↔ BE</td><td class="mono">bytes PCM (16k · 24k)</td><td>1</td></tr>
+      <tr><td class="mono">audio:interrupt · audio:response_end</td><td>FE ↔ BE</td><td class="mono">{} · { transcript… }</td><td>1</td></tr>
+      <tr><td class="mono">gesture:detected</td><td>FE <span class="arrow">→</span> BE</td><td class="mono">{ gesture, confidence }</td><td>2</td></tr>
+      <tr><td class="mono">web:confirm_request</td><td>BE <span class="arrow">→</span> FE</td><td class="mono">{ request_id, description }</td><td>3</td></tr>
+      <tr><td class="mono">web:confirm_response</td><td>FE <span class="arrow">→</span> BE</td><td class="mono">{ request_id, approved }</td><td>3</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== 10. STACK ===================== -->
+<section class="section" id="st">
+  <div class="section-head">
+    <span class="section-num">10</span>
+    <h2 class="section-title">Stack técnica</h2>
+  </div>
+
+  <h3>Backend Python</h3>
+  <div class="stack-row">
+    <span class="tag">python <span class="v">≥3.11</span></span>
+    <span class="tag">fastapi <span class="v">≥0.115</span></span>
+    <span class="tag">python-socketio <span class="v">≥5.11</span></span>
+    <span class="tag">uvicorn <span class="v">≥0.30</span></span>
+    <span class="tag">pydantic <span class="v">≥2.9</span></span>
+    <span class="tag">google-genai <span class="v">≥1.0</span></span>
+    <span class="tag">playwright <span class="v">≥1.48</span></span>
+    <span class="tag">aiosqlite <span class="v">≥0.20</span></span>
+    <span class="tag">structlog <span class="v">≥24.4</span></span>
+    <span class="tag">httpx <span class="v">≥0.27</span></span>
+  </div>
+
+  <h3>Frontend TypeScript</h3>
+  <div class="stack-row">
+    <span class="tag">node <span class="v">≥20</span></span>
+    <span class="tag">typescript <span class="v">strict</span></span>
+    <span class="tag">electron <span class="v">^42</span></span>
+    <span class="tag">electron-vite <span class="v">^5</span></span>
+    <span class="tag">react <span class="v">^19</span></span>
+    <span class="tag">vite <span class="v">8</span></span>
+    <span class="tag">@mediapipe/tasks-vision <span class="v">0.10.14</span></span>
+    <span class="tag">socket.io-client <span class="v">^4.8</span></span>
+    <span class="tag">zod <span class="v">^3.23</span></span>
+    <span class="tag">chalk <span class="v">^5.3</span></span>
+  </div>
+
+  <h3>Sistema (binários invocados)</h3>
+  <div class="stack-row">
+    <span class="tag">wmctrl</span>
+    <span class="tag">xdg-open · kioclient5</span>
+    <span class="tag">konsole</span>
+    <span class="tag">pw-record / pw-play</span>
+    <span class="tag">chromium (Playwright)</span>
+  </div>
+</section>
+
+<!-- ===================== 11. CAPACIDADES ===================== -->
+<section class="section" id="cp">
+  <div class="section-head">
+    <span class="section-num">11</span>
+    <h2 class="section-title">Capacidades · o que Aether pode</h2>
+  </div>
+
+  <div class="duo">
+    <div class="can">
+      <h3>Pode fazer hoje</h3>
+      <ul>
+        <li>Conversar em PT-BR por <strong>texto</strong> (CLI) e por <strong>voz contínua</strong> (Gemini Live), em dois registros tonais.</li>
+        <li><strong>Falar e ouvir</strong>: mic aberto, VAD server-side gerencia turnos, half-duplex sem AEC; barge-in por FIST.</li>
+        <li><strong>Enxergar gestos</strong> no overlay (PINCH liga voz, FIST interrompe, PALM esconde) com leitura cadenciada (hold 350ms).</li>
+        <li><strong>Navegar a web</strong> num browser que ela controla: abrir, ler/resumir páginas — nos canais texto e voz.</li>
+        <li><strong>Preencher e enviar formulários / clicar</strong> com confirmação obrigatória (digitada no texto, falada na voz).</li>
+        <li>Lembrar facts, buscar conversas (FTS5), abrir/fechar/focar apps e janelas, trocar desktop, abrir terminal posicionado.</li>
+        <li>Ler ambiente (rede, bateria, clima, trânsito) e contexto temporal sem custar tool.</li>
+        <li>Distinguir comando óbvio de conversa (Intent Router), auditar tudo que executa, validar payloads na fronteira.</li>
+      </ul>
+    </div>
+
+    <div class="cant">
+      <h3>Não pode (ainda)</h3>
+      <ul>
+        <li><strong>Procedures / macros</strong>: não compõe sequências reutilizáveis nomeadas. Fase 4.</li>
+        <li><strong>Smart home</strong>: sem Home Assistant. Fase 5.</li>
+        <li><strong>Web agent autônomo</strong>: navega por tools semânticas, não por loop ver→decidir→agir genérico.</li>
+        <li><strong>Login na web</strong>: contexto sempre anônimo — não reusa o perfil/sessões logadas do Belloti.</li>
+        <li><strong>Embeddings semânticos</strong>: busca em episodes é FTS5 (lexical), sem similaridade vetorial.</li>
+        <li><strong>Latência de voz baixa</strong>: 1º chunk ~5s (alvo 500ms) — follow-up aberto da Fase 1.</li>
+        <li><strong>Confirmação falada "dura"</strong>: na voz é mediada pelo modelo (sem STT próprio do sim/não).</li>
+        <li><strong>Multi-usuário</strong>: single-tenant, sem auth. <strong>Sessão volátil</strong> entre restarts (só episodes/facts sobrevivem).</li>
+        <li><strong>Wayland nativo</strong>: depende de wmctrl/XWayland; Chromium do web agent também roda via XWayland.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 12. MÉTRICAS ===================== -->
+<section class="section" id="mt">
+  <div class="section-head">
+    <span class="section-num">12</span>
+    <h2 class="section-title">Métricas do codebase</h2>
+  </div>
+  <p class="section-lead">
+    Tamanho objetivo neste snapshot (v3.1.0). Compare com o v0: o backend cresceu ~40%, o frontend ~3× (Electron+voz+gestos).
+  </p>
+
+  <div class="counters">
+    <div class="counter"><div class="num">47</div><div class="lbl">arquivos py</div></div>
+    <div class="counter"><div class="num">6 280</div><div class="lbl">LOC backend</div></div>
+    <div class="counter"><div class="num">26</div><div class="lbl">arquivos ts/tsx</div></div>
+    <div class="counter"><div class="num">2 429</div><div class="lbl">LOC frontend</div></div>
+    <div class="counter"><div class="num">20</div><div class="lbl">tools no gemini</div></div>
+    <div class="counter"><div class="num">4</div><div class="lbl">migrations sql</div></div>
+    <div class="counter"><div class="num">7</div><div class="lbl">prompts md</div></div>
+    <div class="counter"><div class="num">15</div><div class="lbl">eventos socket</div></div>
+  </div>
+
+  <h3>Evolução v0 → v1</h3>
+  <table>
+    <thead><tr><th>Métrica</th><th>v0 (v0.7.0)</th><th>v1 (v3.1.0)</th></tr></thead>
+    <tbody>
+      <tr><td>arquivos py</td><td class="mono">42</td><td class="mono">47</td></tr>
+      <tr><td>LOC backend</td><td class="mono">4 512</td><td class="mono">6 280</td></tr>
+      <tr><td>arquivos ts</td><td class="mono">9</td><td class="mono">26</td></tr>
+      <tr><td>LOC frontend</td><td class="mono">808</td><td class="mono">2 429</td></tr>
+      <tr><td>tools</td><td class="mono">16</td><td class="mono">20</td></tr>
+      <tr><td>eventos socket</td><td class="mono">7</td><td class="mono">15</td></tr>
+      <tr><td>canais</td><td class="mono">texto</td><td class="mono">texto · voz · gestos · web</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== 13. PONTOS DE EXTENSÃO ===================== -->
+<section class="section" id="ex">
+  <div class="section-head">
+    <span class="section-num">13</span>
+    <h2 class="section-title">Pontos de extensão · próxima fase</h2>
+  </div>
+  <p class="section-lead">
+    Onde o código já está pronto pra crescer — Fase 4 (Procedures) e as dívidas técnicas anotadas.
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="kicker">Fase 4 · procedures</div>
+      <h3>Macros nomeadas</h3>
+      <p>"Quando eu disser 'modo trabalho', faz X, Y, Z." Consultadas pelo Intent Router N2 antes do LLM. O dispatch
+      direto de ações (N2 → SystemControl) já existe; falta a tabela de procedures + o matcher.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">web agent</div>
+      <h3>Perfil logado &amp; loop autônomo</h3>
+      <p>Hoje contexto anônimo + tools semânticas. Evoluções previstas: persistent context (login do Belloti, com
+      confirmação rígida) e um loop autônomo ver→decidir→agir pra tarefas fora das tools.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">voz</div>
+      <h3>Latência &amp; confirmação</h3>
+      <p>1º chunk ~5s — investigar <code>thinking_config</code> do Gemini Live (alvo 500ms). Confirmação falada hoje é
+      mediada pelo modelo; um gate "duro" exigiria STT próprio do sim/não.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">memória</div>
+      <h3>Embeddings semânticos</h3>
+      <p>Busca em episodes é FTS5 (lexical). Similaridade vetorial é fase futura — a interface <code>IMemory</code>
+      absorve sem quebrar o schema atual.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">overlay</div>
+      <h3>Confirmação visual &amp; mais gestos</h3>
+      <p>A confirmação de escrita ainda é melhor no CLI. No overlay, um botão/gesto de confirmar é candidato natural.
+      Vocabulário de gestos pode crescer além de PINCH/FIST/PALM.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">refatoração</div>
+      <h3>Quando o monólito cobrar</h3>
+      <p>O monolítico modular aguenta voz+visão+web simultâneos. Extrair módulos pra serviços só quando o preço
+      aparecer — provavelmente quando os três rodarem pesado ao mesmo tempo.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 14. GLOSSÁRIO ===================== -->
+<section class="section" id="gl">
+  <div class="section-head">
+    <span class="section-num">14</span>
+    <h2 class="section-title">Glossário técnico</h2>
+  </div>
+
+  <table>
+    <thead><tr><th>Termo</th><th>Significado</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">Gemini Live</td><td>Canal de voz full-duplex (<code>gemini-3.1-flash-live-preview</code>) via WS persistente. Decide tool use internamente.</td></tr>
+      <tr><td class="mono">LiveAudioClient</td><td>Implementação de <code>ILiveAudioEngine</code>: abre sessão Live, emite eventos (áudio, transcript, tool_call), idle-timeout.</td></tr>
+      <tr><td class="mono">half-duplex</td><td>Mic silenciado enquanto a Aether fala (sem AEC) pra evitar loop de feedback. Interromper = FIST / Ctrl+Space.</td></tr>
+      <tr><td class="mono">Web Agent</td><td>Módulo Fase 3: Playwright dirige um Chromium headed anônimo. 4 tools semânticas, escrita com confirmação.</td></tr>
+      <tr><td class="mono">WebActionResult</td><td>Result model do web agent (success, summary, content, url, error) — espelha o <code>ActionResult</code> do SystemControl.</td></tr>
+      <tr><td class="mono">confirmação falada</td><td>Na voz, a tool de escrita não age sem <code>confirmed=true</code>: devolve a pergunta, o Gemini fala, o usuário responde, o modelo rechama confirmado.</td></tr>
+      <tr><td class="mono">gate de estabilidade</td><td>Gesto só dispara após se manter o mesmo por <code>GESTURE_HOLD_MS</code> (350ms) — filtra ruído frame-a-frame.</td></tr>
+      <tr><td class="mono">overlay</td><td>Janela Electron+React translúcida, frameless, always-on-top. Hospeda câmera/gestos e voz via Web Audio.</td></tr>
+      <tr><td class="mono">Intent Router</td><td>Funil de 3 filtros (N1 frontend · N2 regex · N3 lite) no canal texto, antes do Gemini principal.</td></tr>
+      <tr><td class="mono">Episode</td><td>Turno persistido em SQLite, com <code>input_modality</code> (text|voice) — voz e texto na mesma linha do tempo.</td></tr>
+      <tr><td class="mono">Tool calling</td><td>Mecanismo do Gemini de invocar funções declaradas. Aether expõe 20; o Orchestrator executa e devolve o resultado.</td></tr>
+      <tr><td class="mono">_FrozenModel / to_wire()</td><td>Base pydantic imutável dos payloads (<code>frozen=True</code>, <code>extra="forbid"</code>) + serialização canônica pro Socket.IO.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+</div>
+
+<footer>
+  AETHER · DEV MAP · v1 · 2026-05-31 · TAG <strong style="color:var(--nebula-cyan)">v3.1.0</strong> · BRANCH <strong style="color:var(--nebula-cyan)">main</strong>
+  <br><br>
+  fases 0·1·2·3 fechadas · próxima versão deste mapa: <strong style="color:var(--nebula-rose)">v2</strong> · após Fase 4 (Procedures)
+</footer>
+
+</body>
+</html>
