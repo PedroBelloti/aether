@@ -65,6 +65,21 @@ export class Repl {
     this.rl?.close();
   }
 
+  // Confirmação interativa (Fase 3) das ações de escrita do web agent. Usa
+  // rl.question (o próximo input vai pra ele, não pro handler de 'line'). Sem
+  // REPL ativo ou resposta não-afirmativa → nega (default seguro).
+  askConfirm(question: string): Promise<boolean> {
+    const rl = this.rl;
+    if (!rl) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      rl.question(`${question} [s/N] `, (answer) => {
+        const a = answer.trim().toLowerCase();
+        resolve(a === 's' || a === 'sim' || a === 'y' || a === 'yes');
+        this.rl?.prompt();
+      });
+    });
+  }
+
   private async onLine(line: string): Promise<void> {
     if (line.length === 0) {
       this.rl?.prompt();

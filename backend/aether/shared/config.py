@@ -61,6 +61,16 @@ class Settings(BaseSettings):
     # Sem chave, a tool devolve mensagem amigável pedindo configuração.
     tomtom_api_key: str | None = Field(default=None, repr=False)
 
+    # Web Agent (Fase 3) — Playwright. Desligado por default: liga só quando
+    # Belloti quer que a Aether navegue/preencha páginas. Quando False, o módulo
+    # nem é instanciado e as web tools não são expostas ao Gemini.
+    run_web_agent: bool = False
+    # Headed por default (Belloti acompanha a navegação via XWayland). Headless
+    # só pra rodar em background/testes.
+    web_agent_headless: bool = False
+    # Browser é caro de manter aberto — fecha após inatividade.
+    web_agent_idle_timeout_seconds: float = 300.0
+
     # Runtime dir (banco SQLite, logs). Default: $PROJECT_ROOT/data.
     data_dir: Path = _PROJECT_ROOT / "data"
 

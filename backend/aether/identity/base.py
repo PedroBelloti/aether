@@ -22,6 +22,8 @@ class IIdentity(Protocol):
         register: Register,
         facts: list[Fact] | None = None,
         runtime_context: dict[str, str] | None = None,
+        *,
+        web_agent_enabled: bool = False,
     ) -> str: ...
 
     def format_action_confirmation(self, summary: str, register: Register) -> str: ...

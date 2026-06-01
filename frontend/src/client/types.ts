@@ -9,6 +9,7 @@ import type {
   QueryType,
   SystemError,
   SystemQueryResult,
+  WebConfirmRequest,
 } from 'shared/types';
 
 export interface IClientHandlers {
@@ -25,6 +26,9 @@ export interface IClientHandlers {
   onAudioResponseChunk: (chunk: Uint8Array) => void;
   // Turno de fala da Aether terminou — carrega transcript e latência.
   onAudioResponseEnd: (payload: AudioResponseEnd) => void;
+  // Fase 3 — backend pede OK pra uma ação de escrita do web agent. Resolve com
+  // a decisão (true=autoriza); o cliente emite o `web:confirm_response`.
+  onConfirmRequest: (payload: WebConfirmRequest) => Promise<boolean>;
 }
 
 export interface IClient {

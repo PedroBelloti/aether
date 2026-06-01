@@ -54,6 +54,7 @@ from aether.shared.types import (
 from aether.system_control import ISystemControl
 from aether.telemetry import MetricsLogger, get_logger
 from aether.telemetry.audit import AuditLogger
+from aether.web_agent.base import IWebAgent
 
 logger = get_logger(__name__)
 
@@ -85,6 +86,7 @@ class Orchestrator:
         cognitive_engine_name: str = "gemini",
         tomtom_api_key: str | None = None,
         live_cognition: ILiveAudioEngine | None = None,
+        web_agent: IWebAgent | None = None,
     ) -> None:
         self._identity = identity
         self._cognition = cognition
@@ -96,6 +98,9 @@ class Orchestrator:
         self._metrics_logger = metrics_logger
         self._engine_name = cognitive_engine_name
         self._tomtom_api_key = tomtom_api_key
+        # Web Agent (Fase 3): None quando run_web_agent=False. Exposto só no canal
+        # texto por ora (voz não recebe as web tools — ver _list_tools).
+        self._web_agent = web_agent
         # `live_cognition` é None enquanto Belloti não tiver `GOOGLE_API_KEY` ou
         # se o canal de voz estiver desativado por config — os handlers
         # `handle_audio_*` levantam erro amigável nesse caso.
@@ -107,6 +112,7 @@ class Orchestrator:
         text: str,
         session_id: str,
         on_status_change: Callable[[str], Awaitable[None]] | None = None,
+        on_confirm: Callable[[str], Awaitable[bool]] | None = None,
     ) -> AetherResponse:
         started_at_ms = _now_ms()
         session = self._sessions.get_or_create(session_id)
@@ -139,6 +145,7 @@ class Orchestrator:
                 register=register,
                 started_at_ms=started_at_ms,
                 on_status_change=on_status_change,
+                on_confirm=on_confirm,
             )
         finally:
             session.clear_active_turn()
@@ -237,6 +244,7 @@ class Orchestrator:
         register: Register,
         started_at_ms: int,
         on_status_change: Callable[[str], Awaitable[None]] | None,
+        on_confirm: Callable[[str], Awaitable[bool]] | None = None,
     ) -> AetherResponse:
         await self._metrics_logger.increment("intent.escalated")
         await self._metrics_logger.increment("intent.main_llm_calls")
@@ -246,7 +254,10 @@ class Orchestrator:
         facts = await self._memory.get_facts()
         runtime_context = _build_runtime_context()
         system_prompt = self._identity.build_system_prompt(
-            register, facts=facts, runtime_context=runtime_context
+            register,
+            facts=facts,
+            runtime_context=runtime_context,
+            web_agent_enabled=self._web_agent is not None,
         )
         history_before = session.get_history()
 
@@ -257,8 +268,11 @@ class Orchestrator:
             on_status_change=on_status_change,
             cognitive_engine=self._engine_name,
             tomtom_api_key=self._tomtom_api_key,
+            web_agent=self._web_agent,
+            confirm=on_confirm,
         )
-        available_tools = _list_tools(tools)
+        # Canal texto enxerga as web tools (Fase 3) quando o agent está ligado.
+        available_tools = _list_tools(tools, include_web=self._web_agent is not None)
 
         cog_input = CognitionInput(
             text=text,
@@ -803,13 +817,16 @@ def _build_runtime_context() -> dict[str, str]:
     }
 
 
-def _list_tools(tools: AetherTools) -> list[Callable[..., Awaitable[Any]]]:
-    """Lista canônica de tools expostas pro motor cognitivo (texto e voz).
+def _list_tools(
+    tools: AetherTools, *, include_web: bool = False
+) -> list[Callable[..., Awaitable[Any]]]:
+    """Lista de tools expostas pro motor cognitivo.
 
-    Mantida fora de `_handle_cognition`/`_open_voice_context` pra garantir que
-    os dois canais enxergam exatamente as mesmas funções.
+    O núcleo (SO + memória + ambient) é igual nos dois canais. As web tools
+    (Fase 3) só entram quando `include_web` — hoje só o canal texto, e só quando
+    o web agent está habilitado (run_web_agent).
     """
-    return [
+    core: list[Callable[..., Awaitable[Any]]] = [
         tools.open_app,
         tools.close_app,
         tools.open_url,
@@ -828,6 +845,14 @@ def _list_tools(tools: AetherTools) -> list[Callable[..., Awaitable[Any]]]:
         tools.show_traffic_map,
         tools.get_traffic_info,
     ]
+    if include_web:
+        core += [
+            tools.web_navigate,
+            tools.web_extract,
+            tools.web_fill,
+            tools.web_click,
+        ]
+    return core
 
 
 # ============================================================

@@ -37,6 +37,9 @@ pnpm-debug.log*
 out/
 .vite/
 
+# Artefato gerado pelo PoC do web agent (Fase 3 discovery)
+scripts/web_agent_poc_shot.png
+
 # Editores
 .vscode/
 .idea/

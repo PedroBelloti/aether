@@ -893,6 +893,15 @@ CREATE INDEX idx_metrics_name_time ON metrics(metric_name, timestamp);
 | `audio:response_chunk` | Backend → Frontend | bytes (PCM `s16le` 24 kHz mono) |
 | `audio:response_end` | Backend → Frontend | `{}` — turno de fala da Aether terminou |
 
+### Eventos Fase 3 (Web Agent)
+
+Confirmação two-way das ações de escrita do web agent (fill+submit / click). Casadas por `request_id`; o backend bloqueia o turno numa Future até a resposta (ou nega por timeout, 120s). Campos snake_case (espelham os pydantic `WebConfirmRequest`/`WebConfirmResponse`).
+
+| Evento | Direção | Payload |
+|---|---|---|
+| `web:confirm_request` | Backend → Frontend | `{request_id, description}` — Aether quer fazer uma ação de escrita; mostra `description` e pede OK |
+| `web:confirm_response` | Frontend → Backend | `{request_id, approved}` — decisão do usuário (`approved=false` aborta a ação) |
+
 ### Reconexão
 
 Socket.IO trata reconexão automaticamente. Backend deve manter sessão por session_id pra reconexões não perderem contexto.
@@ -1008,11 +1017,24 @@ Socket.IO trata reconexão automaticamente. Backend deve manter sessão por sess
 - ✅ Voz no overlay via Web Audio (mic 16k / playback 24k), espelhando o `VoiceController` do CLI
 - 🟡 Herda o follow-up da Fase 1: latência do primeiro chunk (~5s vs alvo 500ms §9)
 
-### Fase 3 — Web Agent (2-3 semanas)
+### Fase 3 — Web Agent (FECHADA — tag `v3.0.0-phase3`)
 
-- Playwright integrado
-- Aether pode abrir browser, navegar, preencher forms
-- Confirmação obrigatória (settings.json: `run_web_agent: true`)
+> **Status (2026-05-31):** Fase 3 **fechada**. Módulo `web_agent/` (3.0), 4 tools semânticas via tool calling no canal texto (3.1) e confirmação obrigatória nas ações de escrita (3.2), tudo validado E2E. Browser Chromium headed anônimo, atrás de `run_web_agent`. Discovery em `scripts/web_agent_poc.py`.
+
+**Decisões da Fase 3 (discovery 2026-05-31):**
+
+- **Playwright Python no backend.** O web agent é lógica → mora no backend (fonte da verdade), reusando o mesmo pipeline de tool calling + audit + intent router dos outros módulos. Novo módulo `web_agent/` com `Protocol` `IWebAgent` + `ActionResult` (mesmo padrão do `system_control`).
+- **Controle via tools semânticas, NÃO agente autônomo.** Gemini orquestra via tool calling (igual ao `SystemControl`): `web_navigate(url)`, `web_extract(query)`, `web_fill(campos)`, `web_click(descrição)`. Determinístico e auditável. Loop autônomo (ver→decidir→agir) fica como evolução futura, fora da primeira entrega.
+- **Sessão: contexto fresco (anônimo) por tarefa.** Sem reusar o perfil logado do Belloti — o agente nunca age autenticado como ele. Tarefas que exigem login ficam pra uma decisão posterior (persistent context + confirmação rígida).
+- **Headed (via XWayland).** Belloti vê a Aether navegando em tempo real — combina com a "presença" do overlay e com a confirmação por ação.
+- **Permissão:** novo campo `run_web_agent: bool` em `Settings` (pydantic-settings, default `False`) + **confirmação obrigatória** antes de ações de escrita (fill/submit/click). Aether usa `settings`, não `settings.json` da ADA V2.
+
+**Achados do PoC a lembrar na implementação:**
+
+- **Fedora 43 não é "oficialmente suportado"** pelo Playwright → ele baixa o build de fallback do Ubuntu 24.04. Funcionou liso, mas monitorar em upgrades.
+- Roda via **XWayland** (`User-Agent` reporta `X11`), não Wayland nativo — estável no KDE.
+- Chromium bundled (~150MB) fica em `~/.cache/ms-playwright`; `playwright install chromium` é passo de setup (entra no `install.sh` na implementação).
+- Latências sub-segundo por ação — sem o gargalo que a voz tem.
 
 ### Fase 4 — Procedures (memória procedural)
 

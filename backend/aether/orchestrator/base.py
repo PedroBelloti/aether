@@ -22,6 +22,7 @@ class IOrchestrator(Protocol):
         text: str,
         session_id: str,
         on_status_change: Callable[[str], Awaitable[None]] | None = None,
+        on_confirm: Callable[[str], Awaitable[bool]] | None = None,
     ) -> AetherResponse: ...
 
     # ---- Canal de voz (Fase 1) ----

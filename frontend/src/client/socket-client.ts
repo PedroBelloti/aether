@@ -15,6 +15,7 @@ import {
   SystemQueryResultSchema,
   SystemQuerySchema,
   UserMessageSchema,
+  WebConfirmRequestSchema,
 } from 'shared/schemas';
 import type { Gesture, QueryType, SystemQueryResult } from 'shared/types';
 
@@ -86,6 +87,31 @@ export class SocketClient implements IClient {
         AudioResponseEndSchema,
         this.handlers.onAudioResponseEnd,
       );
+    });
+
+    // Web agent (Fase 3): pedido de confirmação de escrita. Pergunta ao usuário
+    // (via handler) e devolve a decisão casada por request_id. Em qualquer erro
+    // de payload, nega por segurança.
+    socket.on('web:confirm_request', (data: unknown) => {
+      const parsed = WebConfirmRequestSchema.safeParse(data);
+      if (!parsed.success) {
+        this.handlers.onInvalidPayload('web:confirm_request', parsed.error.message);
+        return;
+      }
+      void this.handlers
+        .onConfirmRequest(parsed.data)
+        .then((approved) => {
+          socket.emit('web:confirm_response', {
+            request_id: parsed.data.request_id,
+            approved,
+          });
+        })
+        .catch(() => {
+          socket.emit('web:confirm_response', {
+            request_id: parsed.data.request_id,
+            approved: false,
+          });
+        });
     });
 
     return new Promise((resolve, reject) => {
