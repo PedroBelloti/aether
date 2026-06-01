@@ -33,6 +33,14 @@ _TOMTOM_TIMEOUT = 6.0
 _TRAFFIC_LIGHT_RATIO = 1.10
 _TRAFFIC_HEAVY_RATIO = 1.30
 
+# Resultado do gate de confirmação das ações de escrita do web agent.
+# "approved" executa; "denied" aborta (texto, usuário negou no [s/N]);
+# "needs_spoken" é o canal de voz pedindo confirmação falada (modelo rechama
+# com confirmed=true após o Belloti dizer sim).
+_CONFIRM_APPROVED = "approved"
+_CONFIRM_DENIED = "denied"
+_CONFIRM_NEEDS_SPOKEN = "needs_spoken"
+
 
 async def _fetch_weather(city: str) -> str:
     """Encadeia Geocoding → Forecast no Open-Meteo. Boundary contra RequestError
@@ -792,15 +800,21 @@ class AetherTools:
         # Devolve o texto cru pro Gemini ler — não só o summary.
         return res.content or res.summary
 
-    async def web_fill(self, fields_json: str, submit: bool = False) -> str:
+    async def web_fill(
+        self, fields_json: str, submit: bool = False, confirmed: bool = False
+    ) -> str:
         """Fill form fields on the current page, optionally submitting.
 
         Args:
             fields_json: a JSON object mapping each field to its value, e.g.
                 '{"custname": "Pedro", "custemail": "p@x.com"}'. As chaves podem ser
                 o name/label/placeholder do campo ou um seletor CSS.
-            submit: if True, submits the form after filling — this is a WRITE action
-                    and asks Belloti for confirmation first.
+            submit: if True, submits the form after filling — WRITE action, exige
+                    confirmação do Belloti.
+            confirmed: SÓ no canal de voz — passe `true` APENAS depois de perguntar
+                    em voz alta e o Belloti ter dito que pode enviar. Nunca passe
+                    `true` sem ter perguntado e ouvido o sim. No texto é ignorado
+                    (a confirmação é um prompt que o Belloti digita).
         """
         if self._web_agent is None:
             return "Web agent desativado (RUN_WEB_AGENT=false)."
@@ -813,45 +827,67 @@ class AetherTools:
         ):
             return "fields_json deve ser um objeto JSON de strings (campo -> valor)."
 
-        if submit and not await self._confirm_write(
-            f"preencher e ENVIAR o formulário ({', '.join(parsed)})"
-        ):
-            await self._audit_web("web_fill", "submit", False, {"denied": True})
-            return "Belloti não autorizou o envio do formulário."
+        outcome = _CONFIRM_APPROVED
+        if submit:
+            outcome = await self._confirm_write(
+                f"enviar o formulário ({', '.join(parsed)})", confirmed
+            )
+            if outcome == _CONFIRM_DENIED:
+                await self._audit_web("web_fill", "submit", False, {"denied": True})
+                return "Belloti não autorizou o envio do formulário."
 
+        # Só envia de fato quando aprovado; em needs_spoken preenche sem enviar.
+        effective_submit = submit and outcome == _CONFIRM_APPROVED
         agent = self._web_agent
-        res = await self._run_web(
+        summary = await self._run_web(
             "web_fill",
-            "submit" if submit else "fill",
-            lambda: agent.fill(parsed, submit),
-            params={"fields": list(parsed), "submit": submit},
+            "submit" if effective_submit else "fill",
+            lambda: agent.fill(parsed, effective_submit),
+            params={"fields": list(parsed), "submit": effective_submit},
         )
-        return res
+        if outcome == _CONFIRM_NEEDS_SPOKEN:
+            return (
+                f"{summary} Mas ainda NÃO enviei — preciso que você confirme por voz. "
+                "Posso enviar o formulário?"
+            )
+        return summary
 
-    async def web_click(self, description: str) -> str:
+    async def web_click(self, description: str, confirmed: bool = False) -> str:
         """Click a link or button on the current page (WRITE action — needs confirmation).
 
-        Use to follow links or press buttons. Pede confirmação ao Belloti antes de agir.
+        Use to follow links or press buttons.
 
         Args:
             description: visible text or accessible name of the element
                          (e.g. 'Comprar agora', 'Próxima página', 'Entrar').
+            confirmed: SÓ no canal de voz — passe `true` APENAS depois de perguntar
+                    em voz alta e o Belloti ter autorizado o clique. No texto é
+                    ignorado (confirmação é prompt digitado).
         """
         if self._web_agent is None:
             return "Web agent desativado (RUN_WEB_AGENT=false)."
-        if not await self._confirm_write(f"clicar em '{description}'"):
+        outcome = await self._confirm_write(f"clicar em '{description}'", confirmed)
+        if outcome == _CONFIRM_DENIED:
             await self._audit_web("web_click", description, False, {"denied": True})
             return f"Belloti não autorizou clicar em '{description}'."
+        if outcome == _CONFIRM_NEEDS_SPOKEN:
+            return f"Vou clicar em '{description}'. Posso? Confirme comigo por voz."
         agent = self._web_agent
         return await self._run_web(
             "web_click", description, lambda: agent.click(description)
         )
 
-    async def _confirm_write(self, description: str) -> bool:
-        """Gate de confirmação das ações de escrita. Sem callback = autoriza (Slice 3.1)."""
-        if self._confirm is None:
-            return True
-        return await self._confirm(description)
+    async def _confirm_write(self, description: str, confirmed: bool) -> str:
+        """Gate 3-way de confirmação das ações de escrita.
+
+        Texto (`_confirm` setado): prompt síncrono [s/N] → approved/denied.
+        Voz (`_confirm` None): mediado pelo modelo — approved se já veio
+        `confirmed=true`, senão needs_spoken (a tool devolve a pergunta, o Gemini
+        fala, e rechama confirmado).
+        """
+        if self._confirm is not None:
+            return _CONFIRM_APPROVED if await self._confirm(description) else _CONFIRM_DENIED
+        return _CONFIRM_APPROVED if confirmed else _CONFIRM_NEEDS_SPOKEN
 
     async def _run_web(
         self,

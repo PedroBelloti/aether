@@ -29,6 +29,8 @@ class Persona:
         # Injetado só quando o web agent está ligado (Fase 3) — evita descrever
         # tools que não estão expostas quando run_web_agent=false.
         self._web_agent_addendum = _read_prompt("web_agent_addendum.md")
+        # Protocolo de confirmação FALADA das ações de escrita — só no canal voz.
+        self._web_agent_voice_confirm = _read_prompt("web_agent_voice_confirm.md")
 
     def detect_register(self, text: str) -> Register:
         return detect_register(text)
@@ -40,6 +42,7 @@ class Persona:
         runtime_context: dict[str, str] | None = None,
         *,
         web_agent_enabled: bool = False,
+        voice_confirm: bool = False,
     ) -> str:
         """Concatena base + fragmento de registro + addendum + facts + runtime.
 
@@ -47,7 +50,9 @@ class Persona:
         — sem nenhum, o prompt é equivalente ao pré-Slice 4. `runtime_context`
         é a injeção dinâmica de data/hora/SO que dá ao Gemini consciência
         temporal sem custar tool calling. `web_agent_enabled` (Fase 3) injeta a
-        seção que ensina a preferir as web tools ao `open_url` quando precisa LER.
+        seção que ensina a preferir as web tools ao `open_url` quando precisa LER;
+        `voice_confirm` adiciona o protocolo de confirmação FALADA das ações de
+        escrita (só no canal de voz).
         """
         sections = [
             self._system_base,
@@ -56,6 +61,8 @@ class Persona:
         ]
         if web_agent_enabled:
             sections.append(self._web_agent_addendum)
+            if voice_confirm:
+                sections.append(self._web_agent_voice_confirm)
         if facts:
             sections.append(_format_facts_block(facts))
         if runtime_context:
